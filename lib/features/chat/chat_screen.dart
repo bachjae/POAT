@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../app/theme.dart';
 import '../../core/brain/coach_chat.dart';
+import '../../core/brain/lite_coach_chat.dart';
 import '../../core/storage/database.dart';
 
 final _sessionProvider = FutureProvider.family<Session?, int>((ref, id) async {
@@ -39,6 +40,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   String _streaming = '';
   bool _busy = false;
   CoachChat? _chat;
+  LiteCoachChat? _liteChat;
   Session? _session;
   bool _liteMode = false;
 
@@ -63,6 +65,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           : ChatMessage.decodeHistory(session.chatHistory);
       if (runner == null) {
         _liteMode = true;
+        _liteChat = LiteCoachChat(session: session);
         return;
       }
       final shots = jsonEncode({
@@ -94,8 +97,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _ask(String question) async {
+    if (_busy || question.trim().isEmpty) return;
     final chat = _chat;
-    if (chat == null || _busy || question.trim().isEmpty) return;
+    final liteChat = _liteChat;
+    if (chat == null && liteChat == null) return;
     _controller.clear();
     setState(() {
       _busy = true;
@@ -106,8 +111,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ];
     });
     try {
-      await for (final token
-          in chat.ask(question.trim(), _messages)) {
+      final stream = chat != null
+          ? chat.ask(question.trim(), _messages)
+          : liteChat!.ask(question.trim());
+      await for (final token in stream) {
         if (!mounted) return;
         setState(() => _streaming += token);
         _scroll.jumpTo(_scroll.position.maxScrollExtent);
@@ -142,77 +149,72 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            if (_liteMode)
+              Container(
+                width: double.infinity,
+                color: RcColors.courtRaised,
+                padding: const EdgeInsets.symmetric(
+                    horizontal: RcDims.screenPadding, vertical: 6),
+                child: const Text(
+                  'LITE MODE — answers are rule-based. '
+                  'Install the Coach Brain for full AI responses.',
+                  style: RcType.caption,
+                  textAlign: TextAlign.center,
+                ),
+              ),
             const Divider(),
             Expanded(
-              child: _liteMode
-                  ? const Padding(
-                      padding: EdgeInsets.all(RcDims.screenPadding),
-                      child: Center(
-                        child: Text(
-                          'Coach chat needs the Coach Brain, which is not '
-                          'active on this device. Your summary above has '
-                          'the full breakdown.',
-                          style: RcType.bodyDim,
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    )
-                  : ListView(
-                      controller: _scroll,
-                      padding: const EdgeInsets.all(RcDims.screenPadding),
-                      children: [
-                        for (final m in _messages)
-                          m.role == 'player'
-                              ? _PlayerBubble(text: m.text)
-                              : _CoachNote(text: m.text),
-                        if (_streaming.isNotEmpty)
-                          _CoachNote(text: _streaming),
-                      ],
-                    ),
+              child: ListView(
+                controller: _scroll,
+                padding: const EdgeInsets.all(RcDims.screenPadding),
+                children: [
+                  for (final m in _messages)
+                    m.role == 'player'
+                        ? _PlayerBubble(text: m.text)
+                        : _CoachNote(text: m.text),
+                  if (_streaming.isNotEmpty) _CoachNote(text: _streaming),
+                ],
+              ),
             ),
-            if (!_liteMode) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final chip
-                        in CoachChat.suggestionChips(_topDeviation))
-                      ActionChip(
-                        label: Text(chip, style: RcType.caption),
-                        side: const BorderSide(color: RcColors.net),
-                        onPressed: _busy ? null : () => _ask(chip),
-                      ),
-                  ],
-                ),
-              ),
-              const Divider(),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _controller,
-                        style: RcType.body,
-                        decoration: const InputDecoration(
-                          hintText: 'Ask about this session…',
-                          hintStyle: RcType.bodyDim,
-                          border: InputBorder.none,
-                        ),
-                        onSubmitted: _ask,
-                      ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  for (final chip in CoachChat.suggestionChips(_topDeviation))
+                    ActionChip(
+                      label: Text(chip, style: RcType.caption),
+                      side: const BorderSide(color: RcColors.net),
+                      onPressed: _busy ? null : () => _ask(chip),
                     ),
-                    IconButton(
-                      icon: Icon(Icons.send,
-                          color:
-                              _busy ? RcColors.net : RcColors.ballText),
-                      onPressed: _busy ? null : () => _ask(_controller.text),
-                    ),
-                  ],
-                ),
+                ],
               ),
-            ],
+            ),
+            const Divider(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _controller,
+                      style: RcType.body,
+                      decoration: const InputDecoration(
+                        hintText: 'Ask about this session…',
+                        hintStyle: RcType.bodyDim,
+                        border: InputBorder.none,
+                      ),
+                      onSubmitted: _ask,
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.send,
+                        color: _busy ? RcColors.net : RcColors.ballText),
+                    onPressed: _busy ? null : () => _ask(_controller.text),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),

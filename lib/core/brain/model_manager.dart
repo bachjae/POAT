@@ -1,9 +1,9 @@
 /// Bundled-model lifecycle for the Coach Brain (SPEC §9).
 ///
-/// The Gemma 4 E2B `.litertlm` (2.58 GB) ships INSIDE the APK as flutter
-/// assets split into <2 GB chunks (`assets/models/gemma_e2b.chunkN`) plus an
-/// optional `gemma_e2b.sha256` digest asset. Chunks may be absent in dev
-/// builds — the app then runs in Lite mode (rules only). On first launch
+/// The Gemma 4 E2B `.litertlm` ships INSIDE the APK as flutter assets split
+/// into <2 GB chunks (`assets/models/gemma_4_e2b.chunkN`) plus an optional
+/// `gemma_4_e2b.sha256` digest asset. Chunks may be absent in dev builds — the
+/// app then runs in Lite mode (rules only). On first launch
 /// [ModelManager.prepare] reassembles the chunks (streamed, never fully in
 /// memory) into the app-support dir and verifies the SHA-256.
 ///
@@ -37,19 +37,19 @@ enum BrainStatus {
 }
 
 /// Reassembled model file name inside the target directory.
-const String kModelFileName = 'gemma_e2b.litertlm';
+const String kModelFileName = 'gemma_4_e2b.litertlm';
 
 /// Marker written next to the model on successful preparation.
-const String kModelMetaFileName = 'gemma_e2b.meta';
+const String kModelMetaFileName = 'gemma_4_e2b.meta';
 
 /// Gemma 4 E2B needs >= 6 GB devices; below that the app stays Lite.
 const int kMinRamBytes = 6 * 1024 * 1024 * 1024;
 
 /// Asset key prefix for the bundled chunks (suffix is the chunk index).
-const String kChunkAssetPrefix = 'assets/models/gemma_e2b.chunk';
+const String kChunkAssetPrefix = 'assets/models/gemma_4_e2b.chunk';
 
 /// Asset key of the bundled hex digest of the reassembled file.
-const String kSha256AssetKey = 'assets/models/gemma_e2b.sha256';
+const String kSha256AssetKey = 'assets/models/gemma_4_e2b.sha256';
 
 /// Upper bound on a single bundled chunk (chunks are split below 2 GB so
 /// the asset pipeline and 32-bit size fields never overflow). Also used as
@@ -152,7 +152,7 @@ class ModelManager {
   String get _metaFilePath => '${_targetDir.path}/$kModelMetaFileName';
 
   /// True when the Coach Brain must not run: no model bundled, or the
-  /// device has < 6 GB RAM (Gemma 4 E2B requirement). Recomputed by
+  /// device has < 8 GB RAM (Gemma 4 E4B requirement). Recomputed by
   /// [status] / [prepare]; query [status] first.
   bool get liteOnly => _liteOnly;
 
