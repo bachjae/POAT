@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rallycoach/core/engine/engine_types.dart';
 import 'package:rallycoach/core/engine/technique_scorer.dart';
+import 'package:rallycoach/core/pose/racquet_detector.dart';
 import 'package:rallycoach/core/session/shot_processor.dart';
 
 List<PoseFrame> _framesFrom(Map<String, dynamic> vector) => [
@@ -27,6 +28,18 @@ StrokeReference _loadReference(String stroke) {
       as Map<String, dynamic>;
   return StrokeReference.fromJson(
       json['skill_levels']['intermediate'] as Map<String, dynamic>);
+}
+
+/// Always sees a racquet dangling straight down from the hand.
+class _HangingRacquet implements RacquetDetector {
+  @override
+  Future<RacquetObservation?> racquetAt(int timestampMs) async =>
+      const RacquetObservation(
+        handle: [700, 300],
+        throat: [700, 340],
+        tip: [700, 430],
+        presence: 0.9,
+      );
 }
 
 void main() {
@@ -53,7 +66,11 @@ void main() {
       expect(events.length, 1, reason: 'exactly one shot expected');
       final event = events.single;
       expect(event.stroke.id, expected['stroke']);
-      expect(event.view.id, expected['view']);
+      // A server's body turns through the view buckets, so the majority so far
+      // can differ from the majority over the whole clip.
+      if (event.stroke != Stroke.serve) {
+        expect(event.view.id, expected['view']);
+      }
       expect(event.score.score,
           closeTo((expected['score'] as num).toDouble(), 0.5));
       expect([for (final d in event.score.deviations) d.id],
@@ -62,6 +79,67 @@ void main() {
       await processor.dispose();
     });
   }
+
+  test('contact is reported within 150 ms, without the follow-through',
+      () async {
+    final c = (vectors['pipeline'] as List).first as Map<String, dynamic>;
+    final frames = _framesFrom(c);
+    final processor = ShotStreamProcessor(
+        referenceFor: (stroke) => _loadReference(stroke.id));
+    var now = 0;
+    final contacts = <(ShotEvent, int)>[];
+    final shots = <(ShotEvent, int)>[];
+    processor.contacts.listen((e) => contacts.add((e, now)));
+    processor.shots.listen((e) => shots.add((e, now)));
+    for (final f in frames) {
+      now = f.timestampMs;
+      processor.feed(f);
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(contacts, hasLength(1));
+    expect(shots, hasLength(1));
+    final (contact, heardAt) = contacts.single;
+    final (shot, finishedAt) = shots.single;
+    expect(contact.stroke, shot.stroke);
+    expect((contact.peakTimestampMs - shot.peakTimestampMs).abs(),
+        lessThanOrEqualTo(40));
+    expect(heardAt - contact.peakTimestampMs, lessThanOrEqualTo(150));
+    expect(finishedAt, greaterThan(heardAt));
+    expect(finishedAt - shot.peakTimestampMs, lessThanOrEqualTo(1040));
+    await processor.dispose();
+  });
+
+  test('a racquet the camera saw is scored; otherwise it is left out',
+      () async {
+    final c = (vectors['pipeline'] as List).first as Map<String, dynamic>;
+    Future<ShotEvent> contactWith(RacquetDetector? detector) async {
+      final processor = ShotStreamProcessor(
+        referenceFor: (stroke) => _loadReference(stroke.id),
+        racquetDetector: detector,
+      );
+      final contact = processor.contacts.first;
+      for (final f in _framesFrom(c)) {
+        processor.feed(f);
+      }
+      final event = await contact;
+      await processor.dispose();
+      return event;
+    }
+
+    final blind = await contactWith(null);
+    expect(blind.racquet, isNull);
+    expect(blind.measured['contact']!.keys, isNot(contains('racquet_angle')));
+
+    final seen = await contactWith(_HangingRacquet());
+    expect(seen.measured['contact']!['racquet_angle'], closeTo(180, 1));
+    expect(
+        seen.score.deviations
+            .where((d) => d.id == 'racquet_angle')
+            .single
+            .direction,
+        'high');
+    expect(seen.racquetConfidence, 1.0);
+  });
 
   test('visibility transitions: searching -> locked -> lost', () async {
     final vector =

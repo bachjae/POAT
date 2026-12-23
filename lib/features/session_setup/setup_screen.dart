@@ -1,8 +1,8 @@
-/// New session (DESIGN 2.2): drill grid + coach picker + camera CTA.
-/// Phase 3: multi-stroke ordering (numbered badges) + session goal picker.
+/// New session: pick strokes (up to 3, in order), a coach and a goal.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -11,29 +11,29 @@ import '../../app/theme.dart';
 import '../../shared/widgets/rc_widgets.dart';
 
 const _drills = [
-  ('full', 'Full analysis'),
-  ('forehand', 'Forehand'),
-  ('backhand', 'Backhand'),
-  ('serve', 'Serve'),
-  ('volley', 'Volley'),
-  ('footwork', 'Footwork'),
+  ('full', 'All strokes', 'I work out what you hit'),
+  ('forehand', 'Forehand', null),
+  ('backhand', 'Backhand', null),
+  ('serve', 'Serve', null),
+  ('volley', 'Volley', null),
+  ('footwork', 'Footwork', null),
 ];
 
 const _singleOnly = {'full', 'footwork'};
 
-/// Common metric IDs available as session goals.
+/// Metrics that can be a session goal, in the words a player would use.
 const _goalMetrics = [
-  ('shoulder_turn', 'Shoulder Turn'),
-  ('knee_flexion', 'Knee Flexion'),
-  ('trunk_tilt', 'Trunk Tilt'),
-  ('elbow_angle', 'Elbow Angle'),
-  ('hip_shoulder_sep', 'Hip-Shoulder Sep'),
-  ('contact_in_front', 'Contact In Front'),
-  ('contact_height', 'Contact Height'),
-  ('wrist_finish_height', 'Wrist Finish'),
-  ('prep_before_contact_ms', 'Early Prep'),
-  ('split_step_rate', 'Split Step'),
-  ('recovery_steps', 'Recovery Steps'),
+  ('shoulder_turn', 'Turn the shoulders'),
+  ('prep_before_contact_ms', 'Prepare earlier'),
+  ('contact_in_front', 'Hit further in front'),
+  ('contact_height', 'Contact height'),
+  ('knee_flexion', 'Bend the knees'),
+  ('trunk_tilt', 'Posture'),
+  ('elbow_angle', 'Arm at contact'),
+  ('hip_shoulder_sep', 'Hips before shoulders'),
+  ('wrist_finish_height', 'Finish higher'),
+  ('split_step_rate', 'Split step'),
+  ('recovery_steps', 'Recover after the shot'),
 ];
 
 class SetupScreen extends ConsumerWidget {
@@ -46,127 +46,135 @@ class SetupScreen extends ConsumerWidget {
     final seq = draft.strokeSequence;
     final isMulti = seq.length > 1;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('NEW SESSION')),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(RcDims.screenPadding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('WHAT ARE WE WORKING ON?', style: RcType.heading),
-              if (isMulti)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4, bottom: 2),
-                  child: Text(
-                    'Tap strokes to reorder (${seq.length}/3)',
-                    style: RcType.caption,
-                  ),
-                ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: GridView.count(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 2.4,
-                  children: [
-                    for (final (id, label) in _drills)
-                      _StrokeTile(
-                        id: id,
-                        label: label,
-                        draft: draft,
-                        onTap: () => notifier.toggleStroke(id),
-                      ),
-                  ],
-                ),
-              ),
-              const Hairline(),
-              const SizedBox(height: 12),
-              const Text('YOUR COACH', style: RcType.caption),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+    Widget tile(int i) {
+      final (id, label, note) = _drills[i];
+      final at = seq.indexOf(id);
+      return RcSelectTile(
+        label: label,
+        note: note,
+        selected: _singleOnly.contains(id)
+            ? seq.isEmpty && draft.type == id
+            : at >= 0,
+        order: at >= 0 && isMulti ? at + 1 : null,
+        onTap: () => notifier.toggleStroke(id),
+      );
+    }
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: RcColors.court,
+        body: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 20),
                 children: [
-                  for (final (id, name, tagline) in [
-                    ('maya', 'Maya', 'encouraging'),
-                    ('coach_k', 'Coach K', 'direct'),
-                    ('doc', 'Doc', 'analytic'),
-                  ])
-                    RcChip(
-                      label: name,
-                      sublabel: tagline,
-                      selected: draft.coachId == id,
-                      onTap: () => notifier.setCoach(id),
+                  Stack(
+                    fit: StackFit.passthrough,
+                    children: [
+                      RcPhotoHero(
+                        photo: 'sunset',
+                        minHeight: MediaQuery.sizeOf(context).height * .36,
+                        subjectAt: const Offset(.62, .52),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 120, 20, 14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'What are you hitting?',
+                                style: RcType.title.copyWith(
+                                  color: RcColors.paper,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                isMulti
+                                    ? '${seq.length} of 3, in order'
+                                    : 'Pick up to 3',
+                                style: RcType.body.copyWith(
+                                  color: RcColors.paper,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      SafeArea(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: RcPhotoButton(
+                            icon: Icons.arrow_back,
+                            tooltip: 'Back',
+                            onPressed: () => context.pop(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        tile(0),
+                        for (final i in const [1, 3]) ...[
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(child: tile(i)),
+                              const SizedBox(width: 10),
+                              Expanded(child: tile(i + 1)),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                        tile(5),
+                        const SizedBox(height: 32),
+                        const RcSectionLabel('Your coach', onCourt: true),
+                        Row(
+                          children: [
+                            for (final (i, (id, name, tagline)) in const [
+                              ('maya', 'Maya', 'encouraging'),
+                              ('coach_k', 'Coach K', 'direct'),
+                              ('doc', 'Doc', 'analytic'),
+                            ].indexed) ...[
+                              if (i > 0) const SizedBox(width: 10),
+                              Expanded(
+                                child: RcSelectTile(
+                                  label: name,
+                                  note: tagline,
+                                  selected: draft.coachId == id,
+                                  onTap: () => notifier.setCoach(id),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 32),
+                        const RcSectionLabel('Goal', onCourt: true),
+                        _GoalChip(draft: draft, notifier: notifier),
+                      ],
                     ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 12),
-              const Hairline(),
-              const SizedBox(height: 12),
-              const Text('SESSION GOAL', style: RcType.caption),
-              const SizedBox(height: 8),
-              _GoalChip(draft: draft, notifier: notifier),
-              const SizedBox(height: 20),
-              RcPrimaryButton(
-                label: 'Set up camera →',
-                onPressed: () => context.push('/camera'),
-              ),
-              const SizedBox(height: 8),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _StrokeTile extends StatelessWidget {
-  const _StrokeTile({
-    required this.id,
-    required this.label,
-    required this.draft,
-    required this.onTap,
-  });
-
-  final String id;
-  final String label;
-  final SessionDraft draft;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final seq = draft.strokeSequence;
-    final seqIdx = seq.indexOf(id);
-    final inSeq = seqIdx >= 0;
-    final isSingle = _singleOnly.contains(id);
-    final selected = isSingle
-        ? (seq.isEmpty && draft.type == id)
-        : inSeq;
-
-    return Stack(
-      children: [
-        RcSelectTile(label: label, selected: selected, onTap: onTap),
-        if (inSeq && seq.length > 1)
-          Positioned(
-            top: 6,
-            right: 8,
-            child: Container(
-              width: 18,
-              height: 18,
-              decoration: const BoxDecoration(
-                color: RcColors.ball,
-                shape: BoxShape.circle,
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                '${seqIdx + 1}',
-                style: RcType.stat
-                    .copyWith(fontSize: 11, color: RcColors.ballText),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+                child: RcPrimaryButton(
+                  label: 'Set up camera',
+                  onPressed: () => context.push('/camera'),
+                ),
               ),
             ),
-          ),
-      ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -181,36 +189,37 @@ class _GoalChip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final goalId = draft.goalMetricId;
     final label = goalId == null
-        ? 'No goal — tap to set'
+        ? 'No goal. Tap to pick one.'
         : _goalMetrics
-            .firstWhere((m) => m.$1 == goalId,
-                orElse: () => (goalId, goalId))
-            .$2;
+              .firstWhere((m) => m.$1 == goalId, orElse: () => (goalId, goalId))
+              .$2;
 
     return InkWell(
       onTap: () => _showPicker(context),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(RcDims.radius),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        constraints: const BoxConstraints(minHeight: 60),
         decoration: BoxDecoration(
-          border: Border.all(
-              color: goalId != null ? RcColors.ball : RcColors.net),
-          borderRadius: BorderRadius.circular(8),
+          color: RcColors.courtLight,
+          borderRadius: BorderRadius.circular(RcDims.radius),
         ),
         child: Row(
           children: [
             Expanded(
               child: Text(
                 label,
-                style: RcType.body.copyWith(
-                    color: goalId != null ? RcColors.ballText : RcColors.net),
+                style: RcType.body.copyWith(color: RcColors.paper),
               ),
             ),
             if (goalId != null)
-              GestureDetector(
-                onTap: () => notifier.setGoalMetricId(null),
-                child: const Icon(Icons.close, size: 16, color: RcColors.net),
-              ),
+              IconButton(
+                tooltip: 'Remove goal',
+                onPressed: () => notifier.setGoalMetricId(null),
+                icon: const Icon(Icons.close, size: 22, color: RcColors.paper),
+              )
+            else
+              const Icon(Icons.chevron_right, color: RcColors.paper),
           ],
         ),
       ),
@@ -221,8 +230,8 @@ class _GoalChip extends ConsumerWidget {
     final selected = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: RcColors.court,
-        title: const Text('Set session goal', style: RcType.heading),
+        backgroundColor: RcColors.paper,
+        title: const Text('Pick a goal', style: RcType.heading),
         content: SizedBox(
           width: double.maxFinite,
           child: ListView(
@@ -233,7 +242,7 @@ class _GoalChip extends ConsumerWidget {
                   dense: true,
                   title: Text(name, style: RcType.body),
                   trailing: draft.goalMetricId == id
-                      ? const Icon(Icons.check, color: RcColors.ball, size: 16)
+                      ? const Icon(Icons.check, color: RcColors.court, size: 20)
                       : null,
                   onTap: () => Navigator.pop(ctx, id),
                 ),

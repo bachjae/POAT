@@ -98,15 +98,16 @@ balance. Keep the chin level, finish with the chest to the target.
 **`shoulder_turn`** (rotation of the shoulder line, ~**90°** = chest to the
 side fence). The shoulder turn is the engine of the swing — it stores the
 energy the arm releases at contact, and shoulder internal rotation contributes
-a large share of forehand racket speed ([Feel Tennis][feeltennis-shoulder];
-[groundstroke biomechanics][grok]). Under-rotation = arming the ball; start
+to racket speed ([Feel Tennis][feeltennis-shoulder]). Under-rotation = arming the ball; start
 the turn as the ball leaves the opponent's strings.
 
 **`hip_shoulder_sep`** — the **X-factor** (shoulders turned past hips).
 Stretching the shoulders past the hips pre-tensions the core; the hips fire
 first on the way back, releasing "effortless" pace.
-- Benchmarks: groundstrokes **~25–30°**; one-handed backhand **~30°**;
-  two-handed backhand **~20°** ([groundstroke biomechanics][grok]).
+- Forehand: shoulders **~27°** past the hips in six ATP-ranked men, **~33°** in
+  seven strong juniors ([forehand timing study][landlinger]).
+- Backhand at impact, ten coaches: one-handed still holds **9° ± 7°**,
+  two-handed has already passed the hips, **−6° ± 4°** ([1H vs 2H][bh-kin]).
 - Only measurable from **front/back** camera views (the rotation collapses in
   a side projection), so the engine view-gates it.
 - **Drills:** cross-coil, hip-first rotation, backhand-coil.
@@ -150,46 +151,40 @@ Scored over rolling ~10 s windows, not per shot.
 - **Recovery:** quick shuffle/crossover steps back toward position, then
   re-split before the next ball. Low, economical steps — not high hops.
 
-### The racquet tracker — `racquet_angle`, `racquet_height`, `racquet_drop`
+### The racquet: `racquet_angle`, `racquet_height`
 
-MoveNet has no racquet keypoints, so RallyCoach tracks the racquet as a
-**rigid extension of the forearm**: the frame leaves the hand at the wrist and
-continues ~1.35 torso lengths along the elbow→wrist line, giving a
-**handle → throat → tip** skeleton in the same units as the body
-(`lib/core/engine/racquet.dart`, `python_lab/engine_math.py`). It is drawn live
-over the player so you can see the racquet the coach is reading.
+MoveNet does not see the racquet, so a second bundled model does
+(EfficientDet-Lite0, `lib/core/pose/racquet_runner.dart`). After each swing it
+searches close-ups of the racquet hand from the frames around contact.
 
-This reads the racquet-**arm line and gross orientation** — *not* the
-open/closed **face twist** or the **grip**, which are wrist/hand-driven and
-**not sensible from a 2D body pose** (they remain verbal-only coaching, like
-before). What it adds:
+- **`racquet_angle`**: the shaft against vertical at contact. 0° is head
+  straight up, 90° is level. Groundstrokes are close to level, volleys keep the
+  head level or above the hand, serves point up.
+- **`racquet_height`**: how high the tip is at contact on the serve.
 
-- **`racquet_angle`** — the shaft angle from vertical **at contact**. On
-  groundstrokes and volleys (view-gated to side/diagonal) the racquet should
-  swing **on the line of the shot with the head leading**; a lagging or
-  flicking head turns the face over and sprays direction. On the serve the same
-  measure wants the racquet **vertical (tip up)** at a fully reached contact.
-- **`racquet_height`** — the **frame-tip reach at contact** on the serve and
-  overhead. Striking with the racquet **fully extended overhead** is your power
-  and your downward margin into the box; below full stretch you lose both. It
-  complements `contact_height` (the *wrist* height) by adding the racquet length.
-- **`racquet_drop`** — the tip height at the serve **racket-drop** (the
-  back-scratch). Reported for context but **not scored** from pose alone (the
-  back-scratch depth is foreshortened and unreliable in 2D).
+If no racquet is found, both are left out and the coach says nothing about it.
+Earlier versions assumed the racquet continues the forearm. On labelled photos
+that is about 40° out, so it is no longer scored or drawn.
 
-A **`racquet_confidence` (0–1)** rides on every shot: how sure the tracker is a
-racquet was actually swung, from the **racquet-head sweep + arm extension**
-(or, when bundled, an optical detector). When it is low the coach **hedges or
-stays quiet** instead of confidently coaching a non-shot — this is what keeps a
-stray empty-hand wave from being treated like a real stroke.
+It cannot see the grip or whether the face is open or closed.
 
-> **Upgrade path — optical racquet detector.** Everything above runs from the
-> forearm estimate today. The data contract (`racquetPose(..., detected:)`)
-> already accepts measured `handle/throat/tip` keypoints, so bundling a
-> racquet-keypoint TFLite model later (`tool/fetch_models.sh --racquet`,
-> hooked into the pose isolate exactly like MoveNet) upgrades **every racquet
-> metric in place** — and makes `racquet_confidence` an **authoritative
-> presence gate**, the robust fix for "I'm not even holding a racquet."
+### How well detection works
+
+`python_lab/vision/coco_eval.py` checks the bundled models against 151 labelled
+tennis photos from COCO val2017, with the player at 45% of the frame height.
+
+| | Before | Now |
+|---|---|---|
+| Elbows and wrists placed right | 39% (whole frame) | 88% (crop that follows the player) |
+| Racquet direction, median error | 40° (forearm guess) | 3° (when found: 117 of 139) |
+
+### What this is not based on
+
+No video of professionals was measured. The openly licensed clips on Wikimedia
+Commons could not be downloaded when this was built, so the benchmarks here are
+published measurements of trained players, and the detection numbers come from
+photos. Swing detection and stroke recognition are tested on synthetic swings
+only. Labelled video of real rallies is the next thing to add.
 
 ---
 
@@ -201,11 +196,10 @@ out in front**. Power is legs + trunk + shoulder internal rotation, not arm.
 - **Grip (verbal only):** Eastern or **Semi-Western** (most common modern
   forehand grip; easiest topspin) ([grips explained][grips]).
 - **Checkpoints:** early shoulder turn · loaded knees · relaxed slightly-bent
-  elbow · contact 30–40 cm in front · **racquet swinging on the line, head
-  leading** (`racquet_angle`) · balanced low-to-high finish.
+  elbow · contact 30–40 cm in front · **racquet close to level at contact**
+  (`racquet_angle`) · balanced low-to-high finish.
 - **Common faults:** not turning the body (arming it), wrong grip blocking
-  topspin, late prep → late contact, **racquet head lagging / flicking across
-  the ball**, decelerating into a low finish ([common mistakes][mistakes]).
+  topspin, late prep → late contact, **racquet head dropped at contact**, decelerating into a low finish ([common mistakes][mistakes]).
 
 ### Backhand (one- and two-handed)
 The **one-hander** is an *open* kinetic chain needing a stable, fairly
@@ -229,8 +223,7 @@ loading, **cocking/trophy**, acceleration, **contact**, deceleration, finish
   matters more than raw height ([toss zenith][toss-zenith]).
 - **Contact:** reach **up** to ~100–110° arm abduction, elbow ~150° interior,
   the **racquet vertical (tip up) at full reach** (`racquet_angle`,
-  `racquet_height`); behind the trophy the head **drops down the back**
-  (`racquet_drop`).
+  `racquet_height`).
 - **Grip (verbal only):** **Continental** — it enables the pronation/internal
   rotation that creates pace and spin. A forehand "pancake" grip is a classic
   fault.
@@ -257,14 +250,12 @@ both wings** so there's no grip change at net speed ([volley technique][volley];
 | `assets/reference/coaching_knowledge.json` | structured faults→causes→fixes→drills, keyed to metric id + direction | the machine-readable form of this document |
 | `assets/drills.json` | drills keyed by the metric id they fix | every fault here names the drill ids that target it |
 | `lib/core/brain/lite_coach.dart` | offline "why this matters / how to fix it" per metric | mirrors the rationale and fixes documented here |
-| `lib/core/engine/racquet.dart` | the racquet tracker (handle→throat→tip) + `racquet_confidence` | the second tracker; estimates the racquet from the forearm, detector-upgradable |
+| `lib/core/engine/racquet.dart` | racquet angle and reach + `racquet_confidence` | scored only from a racquet the camera found |
 | Gemma prompts (`assets/prompts/`) | the LLM's "general tennis technique knowledge" + a low-racquet-confidence hedge | this document is that knowledge, made explicit and sourced |
 
-Engine **shot-detection thresholds were not loosened or changed** by this work —
-they were validated against the literature (`python3 validate_engine.py` stays
-100% on the synthetic suite, now including the racquet checks). What grew is the
-**coaching knowledge** wrapped around each measurement and the **racquet
-tracker** layered on top of the body pose.
+Live, one fault per shot is turned into a 2–4 word cue
+(`lib/core/coach/shot_coach.dart`). The longer `fix` text from the JSON is
+spoken only when you pause.
 
 ---
 
@@ -277,7 +268,7 @@ tracker** layered on top of the body pose.
 - [Biomechanics of the elbow joint in tennis players][elbow]
 - [The Kinematics of Trunk and Upper Extremities in One- and Two-Handed Backhand][bh-kin]
 - [Toss Zenith and Impact Height vs serve speed][toss-zenith]
-- [Groundstroke biomechanics — kinetic chain, X-factor, separation angles][grok]
+- [Key Factors and Timing Patterns in the Tennis Forehand of Different Skill Levels][landlinger]
 - [A Comparative Study on Biomechanics of Men's Tennis Forehand][comp-fh]
 - [Tennis Forehand Analysis Metrics — contact 30–40 cm in front][oncourt]
 - [The Importance of Shoulder Rotation in Groundstrokes — Feel Tennis][feeltennis-shoulder]
@@ -297,7 +288,7 @@ tracker** layered on top of the body pose.
 [elbow]: https://pmc.ncbi.nlm.nih.gov/articles/PMC2465285/
 [bh-kin]: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3588639/
 [toss-zenith]: https://pmc.ncbi.nlm.nih.gov/articles/PMC12641958/
-[grok]: https://grokipedia.com/page/Groundstroke
+[landlinger]: https://pmc.ncbi.nlm.nih.gov/articles/PMC3761808/
 [comp-fh]: https://www.2winpub.com/static/uploads/journalArticle/jyglts0202014.pdf
 [oncourt]: https://www.oncourtai.co.uk/tennis-forehand-analysis
 [feeltennis-shoulder]: https://www.feeltennis.net/shoulder-rotation/

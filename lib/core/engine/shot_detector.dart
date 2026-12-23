@@ -5,8 +5,8 @@ library;
 
 import 'dart:math' as math;
 
+import 'body_turn.dart';
 import 'engine_types.dart';
-import 'normalizer.dart';
 
 class TimedKeypoints {
   const TimedKeypoints({required this.timestampMs, required this.keypoints});
@@ -50,12 +50,14 @@ List<double> wristSpeeds(List<TimedKeypoints> frames) {
 /// follow-throughs are routinely FASTER than the windup (ratio > 1).
 /// 1. Wall-clock span must be 400–4000 ms.
 /// 2. Speed at peak±3 frames must be < 85% of peak speed (apex shape).
-/// 3. Post-peak mean / pre-peak mean must be in [0.05, 5.0].
+/// 3. Post-peak mean / pre-peak mean must be in [0.05, 5.0] (only once the
+///    follow-through is in the buffer).
 bool _validateShotWindow(
   List<TimedKeypoints> frames,
   ShotWindow shot,
-  List<double> speeds,
-) {
+  List<double> speeds, {
+  bool needsFollowThrough = true,
+}) {
   final s = shot.start, p = shot.peak, e = shot.end;
 
   // Rule 1: duration gate (dropped-frame blowups only).
@@ -69,6 +71,8 @@ bool _validateShotWindow(
   final rightIdx = math.min(e, p + 3);
   if (speeds[leftIdx] >= 0.85 * peakSpeed) return false;
   if (speeds[rightIdx] >= 0.85 * peakSpeed) return false;
+
+  if (!needsFollowThrough) return true;
 
   // Rule 3: one-sided window gate.
   var preSum = 0.0, preCount = 0;
@@ -95,6 +99,7 @@ List<ShotWindow> detectShots(
   double baseThreshold = 6.0,
   int window = 45,
   int minGap = 30,
+  bool needsFollowThrough = true,
 }) {
   final speeds = wristSpeeds(frames);
   final n = speeds.length;
@@ -137,138 +142,89 @@ List<ShotWindow> detectShots(
     }
     i++;
   }
-  shots.removeWhere((shot) => !_validateShotWindow(frames, shot, speeds));
+  shots.removeWhere((shot) => !_validateShotWindow(frames, shot, speeds,
+      needsFollowThrough: needsFollowThrough));
   return shots;
 }
 
-/// Decision rules over the swing window (frames normalized + mirrored).
+/// Stroke label and confidence (0–1). Frames normalized, dominant = right.
 ///
-/// Returns `(stroke, confidence)` where confidence (0–1) reflects how
-/// strongly the discriminating signal supports the label. Forehand/backhand
-/// labels with confidence below 0.45 are downgraded to [Stroke.footwork].
+/// [allowed]: strokes the player said they are practising (empty = any). With
+/// one entry there is nothing to decide.
 ///
-/// Forehand/backhand is fundamentally a question of which side of the body
-/// the dominant arm loads on, which only reads correctly once the player's
-/// in-frame chirality is known: the wrist-X and trunk-rotation rules were
-/// authored for the engine's REFERENCE chirality (dominant shoulder on +x,
-/// i.e. the player seen from behind). A player FACING the camera appears
-/// horizontally flipped, which used to invert every forehand into a backhand.
-/// [_chiralitySign] detects that flip from the shoulder line and folds it out
-/// so the rules read the same regardless of which way the player faces.
-///
-/// When [majorityView] is a side view, trunk-rotation direction during the
-/// prep-to-backswing phase is used instead of the wrist-X heuristic (wrist-X
-/// collapses in side projection). A pure 2D side view carries no depth cue, so
-/// confidence is deliberately capped and weak signals fall back to footwork
-/// cues rather than committing to a label.
+///  * Serve: both wrists above the shoulders before contact, hit overhead.
+///  * Volley: short hand path and little body turn.
+///  * Forehand/backhand, from three signs that fail in different views:
+///    the coil direction (blind from straight behind or in front), the side of
+///    the body the hand loads on (blind from the side), and whether the free
+///    hand stays on the racquet (backhand).
 (Stroke, double) classifyShot(
   List<TimedKeypoints> frames,
   ShotWindow shot, {
-  ViewBucket? majorityView,
+  Set<Stroke> allowed = const {},
 }) {
-  final s = shot.start, p = shot.peak;
-  final windowLen = (p - s + 1).clamp(1, 1 << 30);
-  final peakKp = frames[p].keypoints;
+  if (allowed.length == 1) return (allowed.first, 1.0);
+  bool ok(Stroke s) => allowed.isEmpty || allowed.contains(s);
 
-  var bothUpCount = 0;
+  final s = shot.start, p = shot.peak;
+  final peakKp = frames[p].keypoints;
+  var bothUp = 0;
   for (var i = s; i <= p; i++) {
     final kp = frames[i].keypoints;
     if (kp[Kp.leftWrist][1] > kp[Kp.leftShoulder][1] &&
         kp[Kp.rightWrist][1] > kp[Kp.rightShoulder][1]) {
-      bothUpCount++;
+      bothUp++;
     }
   }
-  final overhead = peakKp[Kp.rightWrist][1] > peakKp[Kp.nose][1];
-  if (bothUpCount > 0 && overhead) {
-    final serveConf = (bothUpCount / windowLen).clamp(0.0, 1.0);
-    return (Stroke.serve, serveConf);
+  if (ok(Stroke.serve) &&
+      bothUp > 0 &&
+      peakKp[Kp.rightWrist][1] > peakKp[Kp.nose][1]) {
+    return (Stroke.serve, math.min(1.0, 0.4 + bothUp / 10.0));
   }
 
-  var minX = double.infinity, maxX = double.negativeInfinity;
-  for (var i = s; i <= p; i++) {
-    final x = frames[i].keypoints[Kp.rightWrist][0];
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
+  final bw = backswingFrame(frames, s, p);
+  final turn = bodyTurn(frames, s, bw);
+  if (ok(Stroke.volley)) {
+    var minX = double.infinity, maxX = double.negativeInfinity;
+    var minY = double.infinity, maxY = double.negativeInfinity;
+    for (var i = s; i <= p; i++) {
+      final w = frames[i].keypoints[Kp.rightWrist];
+      minX = math.min(minX, w[0]);
+      maxX = math.max(maxX, w[0]);
+      minY = math.min(minY, w[1]);
+      maxY = math.max(maxY, w[1]);
+    }
+    final reach = _dist([minX, minY], [maxX, maxY]);
+    if ((reach < 1.0 && turn.abs() < 55.0) ||
+        !(ok(Stroke.forehand) || ok(Stroke.backhand))) {
+      return (Stroke.volley, ((0.85 - reach) / 0.35).clamp(0.1, 1.0));
+    }
   }
-  final horizRange = maxX - minX;
-  if (horizRange < 0.9) {
-    final volleyConf = (1.0 - horizRange / 0.9).clamp(0.0, 1.0);
-    return (Stroke.volley, volleyConf);
-  }
+  if (!ok(Stroke.backhand)) return (Stroke.forehand, 0.6);
+  if (!ok(Stroke.forehand)) return (Stroke.backhand, 0.6);
 
-  final bwI = backswingFrame(frames, s, p);
-
-  // Side views: trunk-rotation direction is more reliable than wrist-X
-  // position (which collapses in side projection). The shoulder line is
-  // smoothed first because it is the noisiest signal in a near-edge-on view.
-  if (majorityView?.isSide ?? false) {
-    final startSho = _smoothedShoulderDeg(frames, s);
-    final bwSho = _smoothedShoulderDeg(frames, bwI);
-    var delta = wrapDeg(bwSho - startSho);
-    // The same physical coil rotates the projected shoulder line in opposite
-    // directions depending on which side of the player the camera sits.
-    // Orient to the engine's reference (a player's-left-side view) so the
-    // label is consistent across camera sides.
-    if (majorityView == ViewBucket.sideRight) delta = -delta;
-    // Positive delta → shoulders coil toward the dominant side → forehand.
-    // Side views can't see depth, so the ceiling is held at 0.7 and a weak
-    // rotation signal degrades to footwork rather than a guessed stroke.
-    final sideConf = (delta.abs().clamp(0.0, 25.0) / 25.0) * 0.7;
-    if (sideConf < 0.2) return (Stroke.footwork, sideConf);
-    final stroke = delta > 0 ? Stroke.forehand : Stroke.backhand;
-    return (stroke, sideConf);
-  }
-
-  // Front / diagonal views: wrist-X backswing heuristic, chirality-corrected
-  // so a forehand reads as a forehand whether the player faces toward or away
-  // from the camera (see [_chiralitySign]).
-  final bwX = frames[bwI].keypoints[Kp.rightWrist][0] * _chiralitySign(frames, s, p);
-  final fbConf = (bwX.abs().clamp(0.0, 1.2) / 1.2);
-  final stroke = bwX >= 0.0 ? Stroke.forehand : Stroke.backhand;
-  // Backswing wrist near the body center is genuinely ambiguous; downgrade to
-  // footwork cues rather than coaching on a coin-flip stroke label.
-  if (fbConf < 0.45) return (Stroke.footwork, fbConf);
-  return (stroke, fbConf);
-}
-
-/// In-frame chirality of the player: `+1` when the dominant (right, after
-/// handedness mirroring) shoulder sits on the +x side — the engine's reference
-/// orientation, equivalent to viewing the player from behind — and `-1` when
-/// the player is horizontally flipped in frame, as they are when facing the
-/// camera. Averaged over the prep→contact span so a single jittered shoulder
-/// keypoint can't flip the sign. The forehand/backhand rules multiply their
-/// wrist-X signal by this so facing direction no longer inverts the label.
-///
-/// Note: this is a no-op (`+1`) on the synthetic parity fixtures, which are all
-/// authored in reference chirality; it only corrects real camera-facing
-/// footage. In a near-edge-on side view the shoulders project onto a tiny x
-/// span and the sign is unreliable, which is why side views use trunk rotation
-/// (above) instead of consulting this.
-double _chiralitySign(List<TimedKeypoints> frames, int start, int peak) {
-  var sum = 0.0;
-  for (var i = start; i <= peak; i++) {
+  final startYaw = bodyYaw(frames, s) * math.pi / 180.0;
+  var facing = 0.0;
+  for (var i = s; i <= math.min(p, s + 4); i++) {
     final kp = frames[i].keypoints;
-    sum += kp[Kp.rightShoulder][0] - kp[Kp.leftShoulder][0];
+    facing += kp[Kp.nose][0] -
+        (kp[Kp.leftShoulder][0] + kp[Kp.rightShoulder][0]) / 2.0;
   }
-  return sum >= 0.0 ? 1.0 : -1.0;
-}
-
-/// Mean shoulder-line angle over a centered ±[half]-frame window, unwrapped
-/// around the center sample so the average doesn't fold across ±180°. Damps
-/// the keypoint jitter that makes raw side-view rotation signs flicker.
-double _smoothedShoulderDeg(List<TimedKeypoints> frames, int i, {int half = 2}) {
-  final lo = i - half < 0 ? 0 : i - half;
-  final hi = i + half > frames.length - 1 ? frames.length - 1 : i + half;
-  var total = 0.0;
-  double? base;
-  var count = 0;
-  for (var j = lo; j <= hi; j++) {
-    final a = jointAngles(frames[j].keypoints).shoulderLineDeg;
-    base ??= a;
-    total += base + wrapDeg(a - base);
-    count++;
-  }
-  return count == 0 ? 0.0 : total / count;
+  final turnSign = facing >= 0.0 ? 1.0 : -1.0;
+  final square = math.cos(startYaw);
+  final sideSign = square >= 0.0 ? 1.0 : -1.0;
+  final kp = frames[bw].keypoints;
+  final turnEv =
+      (turn * turnSign / 45.0).clamp(-1.0, 1.0) * math.sin(startYaw);
+  final sideEv =
+      (kp[Kp.rightWrist][0] * sideSign / 0.6).clamp(-1.0, 1.0) * square.abs();
+  final handsEv = ((_dist(kp[Kp.leftWrist], kp[Kp.rightWrist]) - 0.45) / 0.45)
+      .clamp(-1.0, 1.0);
+  final score = turnEv + sideEv + 0.6 * handsEv;
+  return (
+    score >= 0.0 ? Stroke.forehand : Stroke.backhand,
+    math.min(1.0, score.abs()),
+  );
 }
 
 /// Wrist rearmost point: min projection onto the swing direction at peak.

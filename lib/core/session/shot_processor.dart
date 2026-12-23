@@ -1,9 +1,14 @@
 /// Incremental, live version of the batch engine pipeline.
 ///
 /// Consumes raw [PoseFrame]s one at a time, maintains a rolling normalized
-/// window, and emits a [ShotEvent] once a complete swing window (±1.5s
-/// around the wrist-speed peak) is available. Swing windows are specified
-/// in MILLISECONDS and converted to frame counts from the observed frame
+/// window, and reports each swing twice:
+///
+///  * [contacts], about 0.1 s after the racquet meets the ball, with
+///    everything up to and including contact. This is what gets coached live.
+///  * [shots], once the follow-through has finished, with the full score.
+///    This is what gets counted and stored.
+///
+/// Swing windows are specified in MILLISECONDS and converted to frame counts from the observed frame
 /// cadence, so detection behaves identically at 10, 15, 24 or 30 fps (the
 /// camera throttles fps thermally; frame-count windows silently doubled in
 /// duration at low fps). Also tracks player visibility and the rolling
@@ -13,7 +18,6 @@ library;
 
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import '../engine/cue_prioritizer.dart';
 import '../engine/engine_types.dart';
@@ -23,6 +27,7 @@ import '../engine/phase_segmenter.dart';
 import '../engine/racquet.dart';
 import '../engine/shot_detector.dart';
 import '../engine/technique_scorer.dart';
+import '../pose/racquet_detector.dart';
 
 class ShotEvent {
   const ShotEvent({
@@ -35,8 +40,8 @@ class ShotEvent {
     this.classificationConf = 1.0,
     this.viewConfidence = 1.0,
     this.racquetConfidence = 1.0,
-    this.racquetAngle,
-    this.contactFrame,
+    this.armConfidence = 1.0,
+    this.racquet,
   });
 
   final Stroke stroke;
@@ -57,20 +62,17 @@ class ShotEvent {
   /// Derived from the mean shoulder-width ratio across the shot window.
   final double viewConfidence;
 
-  /// How sure the racquet tracker is that a racquet was actually swung (0–1).
-  /// From the optical detector when bundled, otherwise a pose-only
-  /// plausibility (racquet-head sweep + arm extension). Low values let the
-  /// coach hedge instead of confidently coaching a non-shot.
+  /// How plausible it is that this was a racquet swing at all (0–1). A
+  /// racquet seen by the camera settles it; otherwise it is judged from the
+  /// arm's motion.
   final double racquetConfidence;
 
-  /// Racquet shaft angle from vertical at contact, in degrees (the
-  /// forearm-extension estimate). Null for footwork windows.
-  final double? racquetAngle;
+  /// How clearly the hitting arm was visible at contact (0–1).
+  final double armConfidence;
 
-  /// 96×96 packed RGB thumbnail captured at the detected peak timestamp.
-  /// Null when no camera frame buffer was wired or the peak predates the
-  /// buffer. Passed to the Coach Brain for visual shot validation.
-  final Uint8List? contactFrame;
+  /// Racquet at contact as `[handle, throat, tip]` in torso units, when the
+  /// camera could see it.
+  final List<List<double>>? racquet;
 }
 
 class FootworkEvent {
@@ -89,14 +91,15 @@ class ShotStreamProcessor {
     required this.referenceFor,
     this.leftHanded = false,
     this.footworkMode = false,
+    this.allowedStrokes = const {},
     this.bufferFrames = 200,
-    this.detectEvery = 5,
     this.lostAfterFrames = 15,
     this.shotWindowMs = 1500,
     this.postWindowMs = 1000,
     this.minGapMs = 1000,
     this.footworkWindowMs = 10000,
-    this.frameLookup,
+    this.racquetDetector,
+    this.contactConfirmMs = 90,
   });
 
   /// Resolves the scoring reference for a detected stroke (skill tier is the
@@ -105,21 +108,24 @@ class ShotStreamProcessor {
   final bool leftHanded;
   final bool footworkMode;
 
-  /// Returns a 96×96 RGB thumbnail for the given camera timestamp, or null
-  /// when unavailable. Wire to [ShotFrameBuffer.frameAt] from the camera
-  /// source so the brain can visually validate detected shots.
-  final Uint8List? Function(int timestampMs)? frameLookup;
+  /// Strokes the player said they are practising; empty means any. Telling a
+  /// forehand from a volley from one camera is a guess, so don't when the
+  /// player already chose.
+  Set<Stroke> allowedStrokes;
+
+  /// Reads the racquet off the camera frames around contact; null when no
+  /// camera is attached (replays, tests).
+  final RacquetDetector? racquetDetector;
+
+  /// Wait after the wrist-speed peak before it is accepted as contact.
+  final int contactConfirmMs;
   final int bufferFrames;
-  final int detectEvery;
   final int lostAfterFrames;
 
   /// Half-width of the swing window around the wrist-speed peak.
   final int shotWindowMs;
 
-  /// Time required after the peak before a shot is emitted. The
-  /// follow-through completes within ~700ms, so 1s keeps the measured
-  /// metrics identical to the batch pipeline while the cue still lands
-  /// about a second after contact.
+  /// Longest wait after contact for the follow-through to finish.
   final int postWindowMs;
 
   /// Minimum separation between two detected peaks.
@@ -137,30 +143,38 @@ class ShotStreamProcessor {
   int get _postWindowFrames => _msToFrames(postWindowMs, 5, 90);
   int get _minGapFrames => _msToFrames(minGapMs, 5, 90);
 
+  final _contacts = StreamController<ShotEvent>.broadcast();
   final _shots = StreamController<ShotEvent>.broadcast();
   final _footwork = StreamController<FootworkEvent>.broadcast();
   final _visibility = StreamController<PlayerVisibility>.broadcast();
   final _swinging = StreamController<bool>.broadcast();
 
+  /// Each swing just after contact, without its follow-through.
+  Stream<ShotEvent> get contacts => _contacts.stream;
+
+  /// Each swing once finished.
   Stream<ShotEvent> get shots => _shots.stream;
   Stream<FootworkEvent> get footworkWindows => _footwork.stream;
   Stream<PlayerVisibility> get visibility => _visibility.stream;
 
   /// True while the wrist is moving at swing speed; false once it has been
-  /// calm again for a few frames. Drives the TTS swing mute (SPEC §8) so
-  /// the coach never talks over a stroke.
+  /// calm again for a few frames. Cuts off long explanations when play
+  /// resumes (SPEC §8).
   Stream<bool> get swinging => _swinging.stream;
 
   final List<TimedKeypoints> _buffer = [];
-  final List<double> _rawHipX = [];
-  final List<double> _torsos = [];
+
+  /// Where the body sat in the image, per buffered frame.
+  final List<({double hipX, double hipY, double torso})> _anchors = [];
+  final List<double> _armConfs = [];
   final List<double> _shoulderWidthRatios = [];
   final Map<String, int> _viewCounts = {};
   final List<String> _viewWindow = [];
 
-  int _framesSinceDetect = 0;
   int _lowConfStreak = 0;
   int _lastEmittedPeakTs = -1;
+  int _lastContactPeakTs = -1 << 30;
+  final Map<int, List<List<double>>> _racquetByPeak = {};
   int _footworkWindowStartTs = -1;
   int _footworkStartIndex = 0;
   PlayerVisibility _currentVisibility = PlayerVisibility.searching;
@@ -215,11 +229,15 @@ class ShotStreamProcessor {
       _trackSwing(_buffer.last, n.timestampMs, kp);
     }
     _buffer.add(TimedKeypoints(timestampMs: n.timestampMs, keypoints: kp));
-    final hipMidX =
-        (frame.keypoints[Kp.leftHip][0] + frame.keypoints[Kp.rightHip][0]) /
-            2.0;
-    _rawHipX.add(hipMidX);
-    _torsos.add(n.torso);
+    final raw = frame.keypoints;
+    _anchors.add((
+      hipX: (raw[Kp.leftHip][0] + raw[Kp.rightHip][0]) / 2.0,
+      hipY: (raw[Kp.leftHip][1] + raw[Kp.rightHip][1]) / 2.0,
+      torso: n.torso,
+    ));
+    _armConfs.add(leftHanded
+        ? math.min(raw[Kp.leftElbow][2], raw[Kp.leftWrist][2])
+        : math.min(raw[Kp.rightElbow][2], raw[Kp.rightWrist][2]));
     _shoulderWidthRatios.add(n.shoulderWidthRatio);
     _viewWindow.add(n.view.id);
     _viewCounts[n.view.id] = (_viewCounts[n.view.id] ?? 0) + 1;
@@ -234,8 +252,8 @@ class ShotStreamProcessor {
     }
     if (_buffer.length > bufferFrames) {
       _buffer.removeAt(0);
-      _rawHipX.removeAt(0);
-      _torsos.removeAt(0);
+      _anchors.removeAt(0);
+      _armConfs.removeAt(0);
       _shoulderWidthRatios.removeAt(0);
       if (_footworkStartIndex > 0) _footworkStartIndex--;
     }
@@ -245,11 +263,8 @@ class ShotStreamProcessor {
       return;
     }
 
-    _framesSinceDetect++;
-    if (_framesSinceDetect >= detectEvery) {
-      _framesSinceDetect = 0;
-      _detect();
-    }
+    _detectContact();
+    _detectFinished();
   }
 
   void _trackSwing(
@@ -279,42 +294,134 @@ class ShotStreamProcessor {
     }
   }
 
-  void _detect() {
+  /// Reports a swing as soon as its wrist-speed peak is confirmed.
+  void _detectContact() {
+    final confirm = _msToFrames(contactConfirmMs, 2, 4);
+    final last = _buffer.length - 1;
+    final candidates = detectShots(_buffer,
+        baseThreshold: _baseThreshold,
+        window: _shotWindowFrames,
+        minGap: _minGapFrames,
+        needsFollowThrough: false);
+    if (candidates.isEmpty) return;
+    final shot = candidates.last;
+    if (shot.peak + confirm != last && shot.peak + confirm + 1 != last) return;
+    final peakTs = _buffer[shot.peak].timestampMs;
+    // A swing gets one live call, even if its follow-through is faster still.
+    if (peakTs - _lastContactPeakTs < minGapMs) return;
+    _lastContactPeakTs = peakTs;
+
+    final event = _measure(shot, peakTs);
+    final detector = racquetDetector;
+    if (detector == null) {
+      if (!_contacts.isClosed) _contacts.add(event.build(null));
+      return;
+    }
+    final anchor = _anchors[shot.peak];
+    unawaited(() async {
+      RacquetObservation? seen;
+      try {
+        seen = await detector
+            .racquetAt(peakTs)
+            .timeout(const Duration(milliseconds: 200));
+      } catch (_) {
+        // Coach the body without the racquet rather than late.
+      }
+      final racquet = seen == null ? null : _toBodyUnits(seen, anchor);
+      if (racquet != null) {
+        _racquetByPeak[peakTs] = racquet;
+        if (_racquetByPeak.length > 4) {
+          _racquetByPeak.remove(_racquetByPeak.keys.first);
+        }
+      }
+      if (!_contacts.isClosed) _contacts.add(event.build(racquet));
+    }());
+  }
+
+  /// A volley's hand moves slower than a full swing's, so listen harder when
+  /// volleys are all that's coming.
+  double get _baseThreshold =>
+      allowedStrokes.length == 1 && allowedStrokes.first == Stroke.volley
+          ? 3.5
+          : 6.0;
+
+  bool _followThroughDone(ShotWindow shot) {
+    final last = _buffer.length - 1;
+    if (shot.peak + _postWindowFrames <= last) return true;
+    if (_buffer[last].timestampMs - _buffer[shot.peak].timestampMs < 350) {
+      return false;
+    }
+    final speeds = wristSpeeds(_buffer.sublist(shot.peak));
+    return speeds.skip(1).any((v) => v < 0.2 * shot.peakSpeed);
+  }
+
+  void _detectFinished() {
     final shots = detectShots(_buffer,
-        window: _shotWindowFrames, minGap: _minGapFrames);
+        baseThreshold: _baseThreshold,
+        window: _shotWindowFrames,
+        minGap: _minGapFrames);
     for (final shot in shots) {
       final peakTs = _buffer[shot.peak].timestampMs;
       if (peakTs <= _lastEmittedPeakTs) continue;
-      // Wait until enough post-peak frames have arrived.
-      if (shot.peak + _postWindowFrames > _buffer.length - 1) continue;
+      // Same swing re-peaking after it was already counted.
+      if (_lastEmittedPeakTs >= 0 && peakTs - _lastEmittedPeakTs < minGapMs) {
+        continue;
+      }
+      if (!_followThroughDone(shot)) continue;
       _lastEmittedPeakTs = peakTs;
-
-      final (stroke, classificationConf) = classifyShot(_buffer, shot, majorityView: majorityView);
-      final reference = referenceFor(stroke);
-      final phases = segmentPhases(_buffer, shot, stroke);
-      final address = jointAngles(_buffer[shot.start].keypoints);
-      final measured = measureMetrics(_buffer, phases, address);
-      final view = majorityView;
-      final score = reference == null
-          ? const ShotScore(score: 0, phaseScores: {}, deviations: [])
-          : scoreShot(measured, reference, view);
-      _shots.add(ShotEvent(
-        stroke: stroke,
-        score: score,
-        view: view,
-        peakTimestampMs: peakTs,
-        measured: measured,
-        classificationConf: classificationConf,
-        viewConfidence: _computeViewConfidence(shot.start, shot.end),
-        racquetConfidence: racquetConfidence(_buffer, shot),
-        racquetAngle: measured['contact']?['racquet_angle'],
-        wristTrail: [
-          for (var i = shot.start; i <= shot.end; i++)
-            _buffer[i].keypoints[Kp.rightWrist],
-        ],
-        contactFrame: frameLookup?.call(peakTs),
-      ));
+      _shots.add(_measure(shot, peakTs).build(_racquetByPeak.remove(peakTs)));
     }
+  }
+
+  List<List<double>> _toBodyUnits(RacquetObservation seen,
+      ({double hipX, double hipY, double torso}) anchor) {
+    final flip = leftHanded ? -1.0 : 1.0;
+    return [
+      for (final p in [seen.handle, seen.throat, seen.tip])
+        [
+          flip * (p[0] - anchor.hipX) / anchor.torso,
+          -(p[1] - anchor.hipY) / anchor.torso,
+        ],
+    ];
+  }
+
+  /// Measures everything that depends on the frame buffer now; the racquet
+  /// reading can be added later, once the buffer has moved on.
+  ({ShotEvent Function(List<List<double>>? racquet) build}) _measure(
+      ShotWindow shot, int peakTs) {
+    final (stroke, classificationConf) =
+        classifyShot(_buffer, shot, allowed: allowedStrokes);
+    final reference = referenceFor(stroke);
+    final phases = segmentPhases(_buffer, shot, stroke);
+    final body = measureMetrics(_buffer, phases);
+    final view = majorityView;
+    final viewConfidence = _computeViewConfidence(shot.start, shot.end);
+    final plausibility = racquetConfidence(_buffer, shot);
+    final armConfidence = _armConfs[shot.peak];
+    final wristTrail = [
+      for (var i = shot.start; i <= shot.end; i++)
+        _buffer[i].keypoints[Kp.rightWrist],
+    ];
+    return (
+      build: (racquet) {
+        final measured = racquet == null ? body : withRacquet(body, racquet);
+        return ShotEvent(
+          stroke: stroke,
+          score: reference == null
+              ? const ShotScore(score: 0, phaseScores: {}, deviations: [])
+              : scoreShot(measured, reference, view),
+          view: view,
+          peakTimestampMs: peakTs,
+          measured: measured,
+          classificationConf: classificationConf,
+          viewConfidence: viewConfidence,
+          racquetConfidence: racquet == null ? plausibility : 1.0,
+          armConfidence: armConfidence,
+          racquet: racquet,
+          wristTrail: wristTrail,
+        );
+      }
+    );
   }
 
   double _computeViewConfidence(int start, int end) {
@@ -343,8 +450,8 @@ class ShotStreamProcessor {
     }
     if (nowTs - _footworkWindowStartTs < footworkWindowMs) return;
     final frames = _buffer.sublist(_footworkStartIndex);
-    final rawX = _rawHipX.sublist(_footworkStartIndex);
-    final torso = _torsos.isEmpty ? 1.0 : _torsos.last;
+    final rawX = [for (final a in _anchors.skip(_footworkStartIndex)) a.hipX];
+    final torso = _anchors.last.torso;
     final window = analyzeFootworkWindow(frames, rawX, torso);
     final reference = referenceFor(Stroke.footwork);
     final score = reference == null
@@ -376,6 +483,7 @@ class ShotStreamProcessor {
   }
 
   Future<void> dispose() async {
+    await _contacts.close();
     await _shots.close();
     await _footwork.close();
     await _visibility.close();

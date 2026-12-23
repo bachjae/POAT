@@ -1,7 +1,6 @@
 /// Ask your coach (DESIGN 2.6): post-session Q&A grounded in this session.
 ///
-/// Coach replies render as margin notes (ball-green left rail, no bubble),
-/// streaming in. With the Coach Brain loaded the Gemma runner answers; in
+/// Coach replies stream in. With the Coach Brain loaded the Gemma runner answers; in
 /// Lite mode the deterministic [LiteCoachChat] answers from the stored
 /// session facts instead — chat always works, and a small banner says
 /// which coach is talking.
@@ -20,8 +19,10 @@ import '../../core/session/session_insights.dart';
 import '../../core/storage/database.dart';
 
 final _sessionProvider = FutureProvider.family<Session?, int>((ref, id) async {
-  final sessions =
-      await ref.watch(repositoryProvider).watchRecentSessions(limit: 500).first;
+  final sessions = await ref
+      .watch(repositoryProvider)
+      .watchRecentSessions(limit: 500)
+      .first;
   for (final s in sessions) {
     if (s.id == id) return s;
   }
@@ -58,13 +59,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _init() async {
-    final session =
-        await ref.read(_sessionProvider(widget.sessionId).future);
+    final session = await ref.read(_sessionProvider(widget.sessionId).future);
     if (session == null || !mounted) return;
     final runner = await ref.read(llmRunnerProvider.future);
     final prompts = await ref.read(promptBuilderProvider.future);
-    final bank =
-        await ref.read(phraseBankProvider(session.coachId).future);
+    final bank = await ref.read(phraseBankProvider(session.coachId).future);
     final catalog = await ref.read(drillCatalogProvider.future);
     final history = await ref
         .read(repositoryProvider)
@@ -74,7 +73,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (session.insights.isNotEmpty) {
       try {
         insights = SessionInsights.fromJson(
-            jsonDecode(session.insights) as Map<String, dynamic>);
+          jsonDecode(session.insights) as Map<String, dynamic>,
+        );
       } catch (_) {
         // Pre-v4 or malformed row — the coach answers from the summary.
       }
@@ -87,8 +87,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ? []
           : ChatMessage.decodeHistory(session.chatHistory);
       final improvements = [
-        for (final i in (jsonDecode(session.summaryImprove) as List)
-            .cast<Map<String, dynamic>>())
+        for (final i
+            in (jsonDecode(session.summaryImprove) as List)
+                .cast<Map<String, dynamic>>())
           (
             title: i['title'] as String? ?? '',
             detail: i['detail'] as String? ?? '',
@@ -106,8 +107,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             shots: session.shotsTotal,
             durationMin: session.durationS ~/ 60,
             skillTier: session.skillTier,
-            strengths:
-                (jsonDecode(session.summaryGood) as List).cast<String>(),
+            strengths: (jsonDecode(session.summaryGood) as List).cast<String>(),
             improvements: improvements,
             insights: insights,
             history: [
@@ -149,8 +149,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   String? get _topDeviation {
     final s = _session;
     if (s == null) return null;
-    final improve =
-        (jsonDecode(s.summaryImprove) as List).cast<Map<String, dynamic>>();
+    final improve = (jsonDecode(s.summaryImprove) as List)
+        .cast<Map<String, dynamic>>();
     return improve.isEmpty ? null : improve.first['deviationId'] as String?;
   }
 
@@ -182,50 +182,55 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       }
     } catch (_) {
       _streaming = _streaming.isEmpty
-          ? 'The coach brain hit a snag — try that again.'
+          ? 'That answer did not come through. Ask again.'
           : _streaming;
     }
     if (!mounted) return;
     setState(() {
-      _messages = [
-        ..._messages,
-        ChatMessage(role: 'coach', text: _streaming),
-      ];
+      _messages = [..._messages, ChatMessage(role: 'coach', text: _streaming)];
       _streaming = '';
       _busy = false;
     });
-    await ref.read(repositoryProvider).saveChatHistory(
-        widget.sessionId, ChatMessage.encodeHistory(_messages));
+    await ref
+        .read(repositoryProvider)
+        .saveChatHistory(
+          widget.sessionId,
+          ChatMessage.encodeHistory(_messages),
+        );
   }
 
   @override
   Widget build(BuildContext context) {
     final session = _session;
     final title = session == null
-        ? 'COACH'
-        : '${session.coachId.replaceAll('_', ' ').toUpperCase()} · '
-            '${session.type.toUpperCase()}';
+        ? 'Your coach'
+        : switch (session.coachId) {
+            'coach_k' => 'Coach K',
+            'doc' => 'Doc',
+            _ => 'Maya',
+          };
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(
+        toolbarHeight: 72,
+        title: Text(title, style: RcType.title),
+      ),
       body: SafeArea(
         child: Column(
           children: [
-            const Divider(),
             if (_liteMode)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    const Icon(Icons.bolt, size: 14, color: RcColors.ballText),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        'Lite coach — instant answers from this '
-                        'session\'s measured data.',
-                        style: RcType.caption,
-                      ),
-                    ),
-                  ],
+                padding: const EdgeInsets.fromLTRB(
+                  RcDims.screenPadding,
+                  10,
+                  RcDims.screenPadding,
+                  0,
+                ),
+                child: const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Answers come from what was measured in this session.',
+                    style: RcType.caption,
+                  ),
                 ),
               ),
             Expanded(
@@ -242,26 +247,46 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Wrap(
-                spacing: 8,
-                children: [
-                  for (final chip in CoachChat.suggestionChips(
-                    _topDeviation,
-                    hasPhaseData: _hasPhaseData,
-                    hasHistory: _hasHistory,
-                  ))
-                    ActionChip(
-                      label: Text(chip, style: RcType.caption),
-                      side: const BorderSide(color: RcColors.net),
-                      onPressed: _busy ? null : () => _ask(chip),
-                    ),
-                ],
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final chip in CoachChat.suggestionChips(
+                      _topDeviation,
+                      hasPhaseData: _hasPhaseData,
+                      hasHistory: _hasHistory,
+                    ))
+                      ActionChip(
+                        label: Text(
+                          chip,
+                          style: RcType.body.copyWith(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: RcColors.court,
+                          ),
+                        ),
+                        backgroundColor: RcColors.paperDim,
+                        side: BorderSide.none,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.all(
+                            Radius.circular(RcDims.radius),
+                          ),
+                        ),
+                        onPressed: _busy ? null : () => _ask(chip),
+                      ),
+                  ],
+                ),
               ),
             ),
-            const Divider(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            Container(
+              margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              padding: const EdgeInsets.fromLTRB(20, 4, 6, 4),
+              decoration: const ShapeDecoration(
+                color: RcColors.paperDim,
+                shape: StadiumBorder(),
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -277,8 +302,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     ),
                   ),
                   IconButton(
-                    icon: Icon(Icons.send,
-                        color: _busy ? RcColors.net : RcColors.ballText),
+                    tooltip: 'Send',
+                    style: IconButton.styleFrom(
+                      backgroundColor: RcColors.ball,
+                      foregroundColor: RcColors.ink,
+                      minimumSize: const Size(48, 48),
+                    ),
+                    icon: const Icon(Icons.arrow_upward),
                     onPressed: _busy ? null : () => _ask(_controller.text),
                   ),
                 ],
@@ -298,39 +328,39 @@ class _PlayerBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Align(
-        alignment: Alignment.centerRight,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 12, left: 48),
-          padding: const EdgeInsets.all(12),
-          decoration: const BoxDecoration(
-            color: RcColors.courtRaised,
-            borderRadius: BorderRadius.all(Radius.circular(RcDims.radius)),
-          ),
-          child: Text(text, style: RcType.body),
-        ),
-      );
+    alignment: Alignment.centerRight,
+    child: Container(
+      margin: const EdgeInsets.only(bottom: 12, left: 48),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      decoration: const BoxDecoration(
+        color: RcColors.court,
+        borderRadius: BorderRadius.all(Radius.circular(RcDims.radius)),
+      ),
+      child: Text(text, style: RcType.body.copyWith(color: RcColors.paper)),
+    ),
+  );
 }
 
-/// Coach reply: plain text with a ball-green left rail — a margin note,
-/// not a bubble. "Not measured —" prefixes render dimmed.
+/// Coach reply. "Not measured —" answers render dimmed.
 class _CoachNote extends StatelessWidget {
   const _CoachNote({required this.text});
 
   final String text;
 
   @override
-  Widget build(BuildContext context) {
-    final notMeasured = text.startsWith('Not measured —');
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16, right: 24),
-      padding: const EdgeInsets.only(left: 12),
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: Container(
+      margin: const EdgeInsets.only(bottom: 16, right: 32),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       decoration: const BoxDecoration(
-        border: Border(left: BorderSide(color: RcColors.ball, width: 2)),
+        color: RcColors.paperDim,
+        borderRadius: RcDims.corners,
       ),
       child: Text(
         text,
-        style: notMeasured ? RcType.bodyDim : RcType.body,
+        style: text.startsWith('Not measured —') ? RcType.bodyDim : RcType.body,
       ),
-    );
-  }
+    ),
+  );
 }

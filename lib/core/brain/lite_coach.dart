@@ -103,12 +103,11 @@ const Map<String, ({String why, String fix})> _metricKnowledge = {
         'the middle before the ball crosses the net.',
   ),
   'racquet_angle': (
-    why: 'The racquet tracker reads the frame as an extension of your arm. '
-        'When the racquet lags or flails through contact instead of swinging '
-        'on the line of the shot, the face turns over unpredictably and the '
-        'ball sprays — control leaks before power does.',
-    fix: 'Let the racquet extend through the line of the shot: feel the head '
-        'leading out toward your target, not dragging behind your hand.',
+    why: 'With the racquet close to level at contact, the strings meet the '
+        'ball squarely. If the head hangs down you scoop the ball; if it '
+        'points up you chop at it.',
+    fix: 'Keep a firm wrist and bend your knees to low balls, so the racquet '
+        'head stays level with your hand.',
   ),
   'racquet_height': (
     why: 'On the serve and overhead, how high the racquet tip reaches at '

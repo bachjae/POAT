@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/providers.dart';
@@ -8,6 +9,8 @@ import 'core/brain/model_manager.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Upright everywhere, the camera included.
+  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   runApp(const ProviderScope(child: RallyCoachApp()));
 }
 

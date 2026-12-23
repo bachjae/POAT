@@ -1,7 +1,9 @@
 /// Live camera → MoveNet pose stream (SPEC §3).
 ///
-/// Frames flow camera → pose isolate (rotate/letterbox/convert + MoveNet)
-/// → smooth → PoseFrame and are discarded; no `File` writes exist anywhere
+/// Frames flow camera → pose isolate (rotate/crop/convert + MoveNet) → smooth
+/// → PoseFrame. [PlayerTracker] keeps the crop on the player so a distant
+/// figure still fills the model input. A close-up of the racquet hand from
+/// the last second is held in memory for the racquet detector, then dropped; no `File` writes exist anywhere
 /// in this path (PRD privacy requirement). Frames are rotated upright before
 /// inference (MoveNet is trained on upright people — feeding raw sensor
 /// orientation is why detection used to fail on mounted phones) and
@@ -12,8 +14,9 @@
 /// camera (so the player can watch what the app detects); [switchCamera]
 /// flips live during setup.
 ///
-/// FPS throttles 24/15/10 and the thermal listener drops to Lightning@10
-/// on serious throttling. Device-only by design — excluded from unit tests.
+/// Targets 30 fps (a swing's contact lasts one or two frames), sheds to 20
+/// when the phone warms up and to Lightning@15 when it is hot, and recovers
+/// once it has cooled. Device-only by design — excluded from unit tests.
 library;
 
 import 'dart:async';
@@ -25,10 +28,12 @@ import 'package:thermal/thermal.dart';
 
 import '../engine/engine_types.dart';
 import '../pose/movenet_runner.dart';
+import '../pose/player_tracker.dart';
+import '../pose/pose_isolate.dart';
 import '../pose/pose_smoother.dart';
 import '../pose/pose_source.dart';
-import 'frame_converter.dart';
-import 'shot_frame_buffer.dart';
+import '../pose/racquet_detector.dart';
+import '../pose/racquet_runner.dart';
 
 const _orientationDegrees = {
   DeviceOrientation.portraitUp: 0,
@@ -37,14 +42,26 @@ const _orientationDegrees = {
   DeviceOrientation.landscapeRight: 270,
 };
 
-class CameraPoseSource implements PoseSource {
-  CameraPoseSource({this.targetFps = 24, bool preferFrontCamera = false})
+class CameraPoseSource implements PoseSource, RacquetDetector {
+  CameraPoseSource({bool preferFrontCamera = false, this.leftHanded = false})
       : _preferFront = preferFrontCamera;
 
-  int targetFps;
+  /// Which hand holds the racquet; decides where the racquet close-up looks.
+  final bool leftHanded;
+
+  static const int _coolFps = 30;
+  static const int _warmFps = 20;
+  static const int _hotFps = 15;
+  int _targetFps = _coolFps;
+
+  /// Camera frames arrive a few ms early or late. Without slack a 33 ms frame
+  /// misses a 33 ms gate and every second frame is lost.
+  static const int _pacingSlackMs = 8;
 
   final _frames = StreamController<PoseFrame>.broadcast();
   final _smoother = PoseSmoother();
+  final _tracker = PlayerTracker();
+  RacquetRunner? _racquet;
   List<CameraDescription>? _cameras;
   CameraController? _controller;
   CameraDescription? _camera;
@@ -57,14 +74,12 @@ class CameraPoseSource implements PoseSource {
   bool _preferFront;
   bool _switching = false;
 
-  final ShotFrameBuffer _shotFrameBuffer = ShotFrameBuffer();
-
   @override
   Stream<PoseFrame> get frames => _frames.stream;
 
-  /// Rolling thumbnail buffer; wire to [ShotStreamProcessor.frameLookup] so
-  /// the brain receives a visual snapshot of the contact frame for validation.
-  ShotFrameBuffer get shotFrameBuffer => _shotFrameBuffer;
+  @override
+  Future<RacquetObservation?> racquetAt(int timestampMs) async =>
+      _racquet?.racquetAt(timestampMs);
 
   /// Exposed for the camera-preview widget.
   CameraController? get controller => _controller;
@@ -93,6 +108,11 @@ class CameraPoseSource implements PoseSource {
   Future<void> start() async {
     _cameras = await availableCameras();
     _runner = await MoveNetRunner.load(MoveNetVariant.thunder);
+    try {
+      _racquet = await RacquetRunner.load();
+    } catch (_) {
+      // No racquet readings on this device; body coaching still works.
+    }
     try {
       _thermalSub = Thermal().onThermalStatusChanged.listen(_onThermal);
     } catch (_) {
@@ -145,7 +165,8 @@ class CameraPoseSource implements PoseSource {
         await _inFlight;
       } catch (_) {}
       _smoother.reset();
-      _shotFrameBuffer.clear();
+      _tracker.reset();
+      _racquet?.clear();
       await _startController();
     } finally {
       _switching = false;
@@ -168,28 +189,40 @@ class CameraPoseSource implements PoseSource {
   }
 
   Future<void> _onThermal(ThermalStatus status) async {
-    final serious = status.index >= ThermalStatus.severe.index;
-    if (serious && !_thermalFallback) {
-      _thermalFallback = true;
-      targetFps = 10;
-      final old = _runner;
-      _runner = await MoveNetRunner.load(MoveNetVariant.lightning);
-      // The in-flight estimate may still hold the old interpreter.
-      try {
-        await _inFlight;
-      } catch (_) {}
-      await old?.dispose();
-    } else if (!serious && !_thermalFallback) {
-      // Mid-tier throttle: shed frames before shedding model accuracy.
-      targetFps = status.index >= ThermalStatus.moderate.index ? 15 : 24;
+    if (status.index >= ThermalStatus.severe.index) {
+      _targetFps = _hotFps;
+      await _useModel(MoveNetVariant.lightning, fallback: true);
+    } else if (status.index >= ThermalStatus.moderate.index) {
+      _targetFps = _warmFps;
+    } else {
+      _targetFps = _coolFps;
+      await _useModel(MoveNetVariant.thunder, fallback: false);
     }
+  }
+
+  Future<void> _useModel(MoveNetVariant variant,
+      {required bool fallback}) async {
+    if (_thermalFallback == fallback || _runner == null) return;
+    _thermalFallback = fallback;
+    final next = await MoveNetRunner.load(variant);
+    final old = _runner;
+    if (old == null) {
+      await next.dispose(); // stopped while loading
+      return;
+    }
+    _runner = next;
+    // The in-flight estimate may still hold the old interpreter.
+    try {
+      await _inFlight;
+    } catch (_) {}
+    await old.dispose();
   }
 
   Future<void> _onImage(CameraImage image) async {
     final runner = _runner;
     if (runner == null || _inferring || _switching) return;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    if (nowMs - _lastFrameMs < 1000 ~/ targetFps) return;
+    if (nowMs - _lastFrameMs < 1000 ~/ _targetFps - _pacingSlackMs) return;
     _lastFrameMs = nowMs;
     _inferring = true;
     final work = _processImage(image, runner, nowMs);
@@ -212,24 +245,20 @@ class CameraPoseSource implements PoseSource {
         : (width: image.height, height: image.width);
     lastSourceSize = upright;
 
-    // Capture a 96×96 RGB thumbnail before the async inference boundary so
-    // the brain can validate that a real swing occurred at the detected peak.
-    // Using the same converter as MoveNet at a small output size: ~0.3 ms,
-    // well within the frame budget.
-    _captureThumbnail(image, rotation, nowMs);
-
-    final PoseFrame pose;
+    final crop = _tracker.crop;
+    final PoseResult result;
     if (image.format.group == ImageFormatGroup.bgra8888) {
-      pose = await runner.estimateBgra8888(
+      result = await runner.estimateBgra8888(
         width: image.width,
         height: image.height,
         bgra: image.planes[0].bytes,
         rowStride: image.planes[0].bytesPerRow,
         rotationDegrees: rotation,
-        timestampMs: nowMs,
+        crop: crop,
+        racquetInLeftHand: leftHanded,
       );
     } else {
-      pose = await runner.estimateYuv420(
+      result = await runner.estimateYuv420(
         width: image.width,
         height: image.height,
         yPlane: image.planes[0].bytes,
@@ -239,8 +268,23 @@ class CameraPoseSource implements PoseSource {
         uvRowStride: image.planes[1].bytesPerRow,
         uvPixelStride: image.planes[1].bytesPerPixel ?? 1,
         rotationDegrees: rotation,
-        timestampMs: nowMs,
+        crop: crop,
+        racquetInLeftHand: leftHanded,
       );
+    }
+    final kp = result.keypoints;
+    final pose = PoseFrame(
+      timestampMs: nowMs,
+      keypoints: [
+        for (var i = 0; i < Kp.count; i++)
+          [kp[i * 3], kp[i * 3 + 1], kp[i * 3 + 2]],
+      ],
+    );
+    _tracker.update(pose.keypoints,
+        width: upright.width, height: upright.height);
+    final handCrop = result.handCrop, handImage = result.handImage;
+    if (handCrop != null && handImage != null) {
+      _racquet?.remember(nowMs, handCrop, handImage);
     }
     final smoothed = _smoother.smooth(
       pose,
@@ -248,38 +292,6 @@ class CameraPoseSource implements PoseSource {
       height: upright.height,
     );
     if (!_frames.isClosed) _frames.add(smoothed);
-  }
-
-  void _captureThumbnail(CameraImage image, int rotation, int nowMs) {
-    try {
-      final RgbImage thumb;
-      if (image.format.group == ImageFormatGroup.bgra8888) {
-        thumb = bgraToRgb(
-          width: image.width,
-          height: image.height,
-          bgra: image.planes[0].bytes,
-          rowStride: image.planes[0].bytesPerRow,
-          outSize: kThumbnailSize,
-          rotationDegrees: rotation,
-        ).image;
-      } else {
-        thumb = yuv420ToRgb(
-          width: image.width,
-          height: image.height,
-          yPlane: image.planes[0].bytes,
-          uPlane: image.planes[1].bytes,
-          vPlane: image.planes[2].bytes,
-          yRowStride: image.planes[0].bytesPerRow,
-          uvRowStride: image.planes[1].bytesPerRow,
-          uvPixelStride: image.planes[1].bytesPerPixel ?? 1,
-          outSize: kThumbnailSize,
-          rotationDegrees: rotation,
-        ).image;
-      }
-      _shotFrameBuffer.store(nowMs, thumb.bytes);
-    } catch (_) {
-      // Thumbnail failure never disrupts pose inference.
-    }
   }
 
   @override
@@ -297,6 +309,9 @@ class CameraPoseSource implements PoseSource {
       await _inFlight;
     } catch (_) {}
     await runner?.dispose();
+    await _racquet?.dispose();
+    _racquet = null;
     _smoother.reset();
+    _tracker.reset();
   }
 }

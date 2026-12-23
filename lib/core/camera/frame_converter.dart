@@ -14,6 +14,10 @@
 /// inner loop is pure index arithmetic — no calls, no divisions. The naive
 /// per-pixel mapping was a measurable chunk of the live pose budget.
 ///
+/// With a [CropRegion] only a square around the tracked player (or the
+/// racquet hand) is converted, so a player standing far from the phone fills
+/// the model input instead of a few dozen pixels of it.
+///
 /// Frames are Uint8List in memory, released after inference — nothing in
 /// this path ever touches disk (PRD privacy requirement).
 library;
@@ -60,8 +64,24 @@ class ConvertedFrame {
   final double padY;
 }
 
+/// Square region of the UPRIGHT source frame to convert instead of the whole
+/// frame. May extend past the frame edges; the overhang stays black.
+class CropRegion {
+  const CropRegion({required this.x, required this.y, required this.size});
+
+  final double x;
+  final double y;
+  final double size;
+}
+
 (double, double, double) _letterbox(
-    int width, int height, int rotationDegrees, int outSize) {
+    int width, int height, int rotationDegrees, int outSize, CropRegion? crop) {
+  if (crop != null) {
+    // Same back-projection as the letterbox, with negative padding: a model
+    // pixel p maps to (p - pad) / scale == crop origin + p / scale.
+    final scale = outSize / crop.size;
+    return (scale, -crop.x * scale, -crop.y * scale);
+  }
   final rw = rotationDegrees % 180 == 0 ? width : height;
   final rh = rotationDegrees % 180 == 0 ? height : width;
   final scale = rw > rh ? outSize / rw : outSize / rh;
@@ -137,8 +157,10 @@ ConvertedFrame yuv420ToRgb({
   required int uvPixelStride,
   required int outSize,
   int rotationDegrees = 0,
+  CropRegion? crop,
 }) {
-  final (scale, padX, padY) = _letterbox(width, height, rotationDegrees, outSize);
+  final (scale, padX, padY) =
+      _letterbox(width, height, rotationDegrees, outSize, crop);
   final maps = _buildAxisMaps(
     width: width,
     height: height,
@@ -197,8 +219,10 @@ ConvertedFrame bgraToRgb({
   required int rowStride,
   required int outSize,
   int rotationDegrees = 0,
+  CropRegion? crop,
 }) {
-  final (scale, padX, padY) = _letterbox(width, height, rotationDegrees, outSize);
+  final (scale, padX, padY) =
+      _letterbox(width, height, rotationDegrees, outSize, crop);
   final maps = _buildAxisMaps(
     width: width,
     height: height,

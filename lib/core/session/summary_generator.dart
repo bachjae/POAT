@@ -28,8 +28,14 @@ const Map<String, String> metricLabels = {
   'recovery_steps': 'Recovery footwork',
   'racquet_angle': 'Racquet angle',
   'racquet_height': 'Racquet reach',
-  'racquet_drop': 'Racquet drop',
+  'toss_height': 'Toss height',
+  'wrist_divergence': 'Tossing arm',
 };
+
+/// Label for any metric id, including ones stored by older versions.
+String metricLabel(String id) =>
+    metricLabels[id] ??
+    '${id[0].toUpperCase()}${id.substring(1).replaceAll('_', ' ')}';
 
 /// Short titles used for improvement items.
 const Map<String, String> _improvementTitles = {
@@ -47,13 +53,14 @@ const Map<String, String> _improvementTitles = {
   'recovery_steps': 'Recovery footwork',
   'racquet_angle': 'Racquet angle at contact',
   'racquet_height': 'Racquet reach',
-  'racquet_drop': 'Racquet drop',
+  'toss_height': 'Toss height',
+  'wrist_divergence': 'Tossing arm',
 };
 
 /// Direction word per metric: (below ideal band, above ideal band).
 const Map<String, (String, String)> _directionWords = {
   'shoulder_turn': ('late', 'over-rotated'),
-  'knee_flexion': ('cramped', 'too upright'),
+  'knee_flexion': ('too deep', 'legs too straight'),
   'trunk_tilt': ('leaning back', 'leaning over'),
   'elbow_angle': ('cramped', 'overextended'),
   'hip_shoulder_sep': ('under-coiled', 'over-coiled'),
@@ -64,9 +71,10 @@ const Map<String, (String, String)> _directionWords = {
   'split_step_rate': ('missed', 'mistimed'),
   'stance_width': ('narrow', 'wide'),
   'recovery_steps': ('short', 'overrun'),
-  'racquet_angle': ('lagging', 'flailing'),
+  'racquet_angle': ('head too high', 'head dropped'),
   'racquet_height': ('low', 'overreaching'),
-  'racquet_drop': ('shallow', 'deep'),
+  'toss_height': ('too low', 'too high'),
+  'wrist_divergence': ('dropped early', 'out of sync'),
 };
 
 class Drill {

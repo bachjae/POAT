@@ -6,13 +6,13 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme.dart';
 import '../../core/brain/model_manager.dart';
-import '../../shared/widgets/rally_arc.dart';
 import '../../shared/widgets/rc_widgets.dart';
 
 class FirstLaunchScreen extends ConsumerStatefulWidget {
@@ -65,71 +65,107 @@ class _FirstLaunchScreenState extends ConsumerState<FirstLaunchScreen> {
   Widget build(BuildContext context) {
     final ready = _status == BrainStatus.ready;
     final liteOnly = _status == BrainStatus.absent;
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(RcDims.screenPadding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 32),
-              const RallyArc(width: 140, height: 44),
-              const SizedBox(height: 24),
-              const Text('MEET YOUR\nCOACH', style: RcType.display),
-              const SizedBox(height: 20),
-              const Text(
-                "RallyCoach's brain is already on your phone — it shipped "
-                'inside the app. One quick setup now, then it works '
-                'anywhere. No wifi, no cloud, forever. Nothing you do is '
-                'ever uploaded.',
-                style: RcType.body,
+    final onCourt = RcType.body.copyWith(color: RcColors.paper);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: RcColors.court,
+        body: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  RcPhotoHero(
+                    photo: 'leap',
+                    photoPart: .72,
+                    minHeight: MediaQuery.sizeOf(context).height * .74,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 200, 20, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'A coach that talks between shots',
+                            style: RcType.display.copyWith(
+                              color: RcColors.paper,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            'Prop your phone beside the court and hit. After '
+                            'each shot you hear one short correction. It all '
+                            'runs on this phone: no wifi, no account, no '
+                            'uploads.',
+                            style: onCourt,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const Spacer(),
-              if (liteOnly) ...[
-                const Text('LITE MODE', style: RcType.heading),
-                const SizedBox(height: 8),
-                const Text(
-                  'This build runs the rules-only coach. Every drill, cue '
-                  'and summary still works — fully offline.',
-                  style: RcType.bodyDim,
-                ),
-              ] else if (_error != null) ...[
-                Text(_error!,
-                    style: RcType.body.copyWith(color: RcColors.clay)),
-              ] else ...[
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(ready ? 'BRAIN READY' : 'GEMMA COACH BRAIN',
-                        style: RcType.stat.copyWith(
-                            color: ready
-                                ? RcColors.ballText
-                                : RcColors.lineDim)),
-                    StatText(value: '${(_progress * 100).round()}%'),
+                    if (liteOnly)
+                      Text(
+                        'This version has no chat model on board. Live '
+                        'corrections, drills and summaries all work '
+                        'without it.',
+                        style: RcType.caption.copyWith(color: RcColors.haze),
+                      )
+                    else if (_error != null)
+                      Text(
+                        _error!,
+                        style: onCourt.copyWith(color: RcColors.coralLight),
+                      )
+                    else ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              ready ? 'Coach ready' : 'Unpacking your coach',
+                              style: onCourt,
+                            ),
+                          ),
+                          StatText(
+                            value: '${(_progress * 100).round()}%',
+                            color: RcColors.paper,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: ready ? 1.0 : _progress,
+                          minHeight: 8,
+                          backgroundColor: RcColors.courtLight,
+                          valueColor: const AlwaysStoppedAnimation(
+                            RcColors.ball,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    RcPrimaryButton(
+                      label: ready || liteOnly
+                          ? 'Start playing'
+                          : 'Practice while it unpacks',
+                      onPressed: () => context.go('/home'),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(RcDims.radius),
-                  child: LinearProgressIndicator(
-                    value: ready ? 1.0 : _progress,
-                    minHeight: 4,
-                    backgroundColor: RcColors.net,
-                    valueColor:
-                        const AlwaysStoppedAnimation(RcColors.ball),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 24),
-              RcPrimaryButton(
-                label: ready || liteOnly
-                    ? 'Start playing'
-                    : 'Practice while it unpacks',
-                onPressed: () => context.go('/home'),
               ),
-              const SizedBox(height: 8),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

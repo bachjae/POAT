@@ -83,30 +83,13 @@ JointAngles jointAngles(List<List<double>> nkp) {
   final trunkDx = shoMid[0];
   final trunkDy = shoMid[1];
   final trunkTilt = (math.atan2(trunkDx, trunkDy) * 180.0 / math.pi).abs();
-  final shoVecX = nkp[Kp.rightShoulder][0] - nkp[Kp.leftShoulder][0];
-  final shoVecY = nkp[Kp.rightShoulder][1] - nkp[Kp.leftShoulder][1];
-  final hipVecX = nkp[Kp.rightHip][0] - nkp[Kp.leftHip][0];
-  final hipVecY = nkp[Kp.rightHip][1] - nkp[Kp.leftHip][1];
   return JointAngles(
     elbowAngle: angleDeg(
         nkp[Kp.rightShoulder], nkp[Kp.rightElbow], nkp[Kp.rightWrist]),
     kneeFlexion:
         angleDeg(nkp[Kp.rightHip], nkp[Kp.rightKnee], nkp[Kp.rightAnkle]),
     trunkTilt: trunkTilt,
-    shoulderLineDeg: math.atan2(shoVecY, shoVecX) * 180.0 / math.pi,
-    hipLineDeg: math.atan2(hipVecY, hipVecX) * 180.0 / math.pi,
     wristX: nkp[Kp.rightWrist][0],
     wristY: nkp[Kp.rightWrist][1],
   );
-}
-
-double wrapDeg(double diff) {
-  var d = diff;
-  while (d > 180.0) {
-    d -= 360.0;
-  }
-  while (d < -180.0) {
-    d += 360.0;
-  }
-  return d;
 }

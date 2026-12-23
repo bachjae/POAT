@@ -17,13 +17,15 @@ OUT = os.path.join(os.path.dirname(__file__), "..", "test", "fixtures",
 
 PIPELINE_CASES = [
     ("forehand", "side", 1.0, 11, 0.0),
-    ("forehand", "diagonal", 0.5, 12, 0.01),
+    ("forehand", "diagonal", 0.7, 12, 0.01),
     ("backhand", "side", 1.0, 13, 0.0),
     ("backhand", "front", 0.6, 14, 0.015),
     ("serve", "side", 1.0, 15, 0.0),
     ("serve", "diagonal", 0.5, 16, 0.01),
     ("volley", "side", 1.0, 17, 0.0),
-    ("volley", "front", 0.5, 18, 0.01),
+    ("volley", "side_left", 0.5, 18, 0.01),
+    ("forehand", "side_left", 0.4, 19, 0.01),
+    ("backhand", "back", 1.0, 20, 0.01),
 ]
 
 
@@ -37,11 +39,12 @@ def pipeline_vector(stroke, view, quality, seed, noise):
     results, det_view = run_pipeline(frames)
     assert len(results) == 1, f"{stroke}/{view}: {len(results)} shots"
     r = results[0]
+    assert r["stroke"] == stroke, f"{stroke}/{view}: classified {r['stroke']}"
     ref = load_ref(stroke)
     scored = em.score_shot(r["measured"], ref, r["view"])
     norm = [{"t": f["t"], "kp": n["kp"]}
             for f in frames if (n := em.normalize_frame(f["kp"])) is not None]
-    racquet_conf = em.racquet_confidence(norm, r["shot"], r["phases"])
+    racquet_conf = em.racquet_confidence(norm, r["shot"])
     return {
         "name": f"{stroke}_{view}_q{quality}_s{seed}",
         "stroke_expected": stroke,
@@ -52,6 +55,7 @@ def pipeline_vector(stroke, view, quality, seed, noise):
             "shot": {k: r["shot"][k] for k in ("start", "peak", "end")},
             "peak_speed": round(r["shot"]["peak_speed"], 3),
             "stroke": r["stroke"],
+            "stroke_conf": round(r["conf"], 3),
             "phases": r["phases"],
             "measured": {ph: {k: round(v, 3) for k, v in mm.items()}
                          for ph, mm in r["measured"].items()},
@@ -103,6 +107,18 @@ def unit_vectors():
              {"id": "knee_flexion", "severity": 0.9, "weight": 0.15}],
             {"shoulder_turn"}, {"elbow_angle": 6, "knee_flexion": 0})["id"],
     }
+    # Body yaw and turn, including a turn that folds through 0 or 180 degrees.
+    yaw_samples = []
+    for stroke, view in (("forehand", "side"), ("backhand", "diagonal"),
+                         ("forehand", "front"), ("backhand", "side_left")):
+        norm = [{"t": f["t"], "kp": em.normalize_frame(f["kp"])["kp"]}
+                for f in sw.make(stroke, view=view, seed=22, noise=0.01)]
+        yaw_samples.append({
+            "dx": [[round(n["kp"][em.L_SHOULDER][0], 5), round(n["kp"][em.R_SHOULDER][0], 5)]
+                   for n in norm[20:61]],
+            "yaw_end": round(em.body_yaw(norm[20:61], 38), 3),
+            "turn": round(em.body_turn(norm[20:61], 2, 38), 3),
+        })
     # Racquet geometry: forearm-extension estimate on a handful of normalized
     # frames (handle/throat/tip + shaft angle). Pins the Dart racquet port.
     racquet_samples = []
@@ -124,7 +140,12 @@ def unit_vectors():
                                 for p in em.mirror_normalized(
                                     [[p[0], p[1]] for p in mirror_in])],
             "cue_case": cue_case,
-            "racquet_samples": racquet_samples}
+            "racquet_samples": racquet_samples,
+            "yaw_samples": yaw_samples,
+            "with_racquet": [
+                {"racquet": rk, "expected": em.with_racquet({"contact": {}}, rk)["contact"]}
+                for rk in ([[0.9, 0.3], [1.3, 0.35], [2.1, 0.4]],
+                           [[0.9, 0.3], [0.95, 0.35], [1.1, 0.4]])]}
 
 
 def footwork_frames():

@@ -1,8 +1,8 @@
 /// The Rally Arc — the signature element.
 ///
 /// A single 2.5dp ball-green arc drawn like a ball-flight path. It appears
-/// in exactly four places: splash, live wrist-trail, summary underline, and
-/// the progress chart line. Nowhere else.
+/// in the splash, the live hand trail (drawn by the skeleton overlay), the
+/// summary underline and the progress chart line. Nowhere else.
 library;
 
 import 'package:flutter/material.dart';
@@ -96,56 +96,10 @@ class _ArcPainter extends CustomPainter {
         size.height * 0.85,
       );
     final metrics = path.computeMetrics().first;
-    canvas.drawPath(
-        metrics.extractPath(0, metrics.length * progress), paint);
+    canvas.drawPath(metrics.extractPath(0, metrics.length * progress), paint);
   }
 
   @override
   bool shouldRepaint(_ArcPainter old) =>
       old.progress != progress || old.strokeWidth != strokeWidth;
-}
-
-/// The live wrist-trail variant: draws a fading polyline of recent wrist
-/// positions (normalized 0..1 coordinates mapped into the widget size).
-class WristTrail extends StatelessWidget {
-  const WristTrail({super.key, required this.points, this.strokeWidth = 2.5});
-
-  /// Most-recent-last wrist positions in view-space fractions (0..1).
-  /// Each point fades by age; the painter expects ≤ ~36 points (1.2s @30fps).
-  final List<Offset> points;
-  final double strokeWidth;
-
-  @override
-  Widget build(BuildContext context) => CustomPaint(
-        painter: _TrailPainter(points: points, strokeWidth: strokeWidth),
-        size: Size.infinite,
-      );
-}
-
-class _TrailPainter extends CustomPainter {
-  _TrailPainter({required this.points, required this.strokeWidth});
-
-  final List<Offset> points;
-  final double strokeWidth;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (points.length < 2) return;
-    for (var i = 1; i < points.length; i++) {
-      final age = (points.length - i) / points.length;
-      final paint = Paint()
-        ..color = RcColors.ball.withValues(alpha: (1.0 - age).clamp(0.0, 1.0))
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth
-        ..strokeCap = StrokeCap.round;
-      canvas.drawLine(
-        Offset(points[i - 1].dx * size.width, points[i - 1].dy * size.height),
-        Offset(points[i].dx * size.width, points[i].dy * size.height),
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_TrailPainter old) => old.points != points;
 }

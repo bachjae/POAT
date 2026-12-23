@@ -12,9 +12,9 @@ import '../core/brain/cue_validator.dart';
 import '../core/brain/llm_runner.dart';
 import '../core/brain/model_manager.dart';
 import '../core/brain/prompt_builder.dart';
+import '../core/coach/coaching_knowledge.dart';
 import '../core/coach/personality.dart';
 import '../core/coach/tts_coach.dart';
-import '../core/engine/cue_prioritizer.dart';
 import '../core/engine/reference_library.dart';
 import '../core/pose/pose_source.dart';
 import '../core/camera/camera_pose_source.dart';
@@ -188,6 +188,7 @@ class ActiveSessionNotifier extends Notifier<ActiveSession?> {
     final brain = await ref.read(llmRunnerProvider.future);
     final prompts = await ref.read(promptBuilderProvider.future);
     final validator = await ref.read(cueValidatorProvider.future);
+    final knowledge = await CoachingKnowledge.load(rootBundle.loadString);
     final skillTier = await repository.getSetting('skill_tier');
     final leftHanded =
         (await repository.getSetting('left_handed')) == 'true';
@@ -197,9 +198,9 @@ class ActiveSessionNotifier extends Notifier<ActiveSession?> {
     final engine = FlutterTtsEngine();
     await engine.configure(
         pitch: bank.personality.pitch, rate: bank.personality.rate);
-    final coach = TtsCoach(engine, CueRateLimiter());
-    final poseSource =
-        CameraPoseSource(preferFrontCamera: useFrontCamera);
+    final coach = TtsCoach(engine);
+    final poseSource = CameraPoseSource(
+        preferFrontCamera: useFrontCamera, leftHanded: leftHanded);
     final orchestrator = SessionOrchestrator(
       poseSource: poseSource,
       coach: coach,
@@ -207,6 +208,7 @@ class ActiveSessionNotifier extends Notifier<ActiveSession?> {
       references: references,
       repository: repository,
       catalog: catalog,
+      knowledge: knowledge,
       config: SessionConfig(
         type: draft.type,
         coachId: draft.coachId,

@@ -8,370 +8,215 @@
   "rate": 1.0,
   "phrases": {
     "cue:shoulder_turn:low": [
-      "turn those shoulders earlier",
-      "fuller shoulder turn",
-      "show your back to the net",
-      "coil the shoulders before the bounce",
-      "bigger turn on the takeback",
-      "shoulders around sooner",
-      "Again: turn those shoulders earlier",
-      "Fix it: fuller shoulder turn",
-      "Now: show your back to the net",
-      "Every time: coil the shoulders before the bounce"
+      "Turn earlier",
+      "Turn the shoulders",
+      "Show your back",
+      "Bigger turn"
     ],
     "cue:shoulder_turn:high": [
-      "shorten the shoulder turn",
-      "ease off the coil",
-      "less wind-up this time",
-      "smaller turn, same intent",
-      "keep the turn compact",
-      "don't over-rotate the shoulders",
-      "Again: shorten the shoulder turn",
-      "Fix it: ease off the coil",
-      "Now: less wind-up this time",
-      "Every time: smaller turn, same intent"
+      "Shorter turn",
+      "Compact takeback",
+      "Smaller backswing",
+      "Turn less"
     ],
     "cue:knee_flexion:low": [
-      "sit lower into your legs",
-      "bend those knees",
-      "get your base lower",
-      "drop the seat an inch",
-      "stay low through the shot",
-      "more knee bend on the prep",
-      "Again: sit lower into your legs",
-      "Fix it: bend those knees",
-      "Now: get your base lower",
-      "Every time: drop the seat an inch"
+      "Stand taller",
+      "Less squat",
+      "Lighter legs",
+      "Up a little"
     ],
     "cue:knee_flexion:high": [
-      "stay a touch taller",
-      "less squat, more spring",
-      "ease up on the knee bend",
-      "don't sink so deep",
-      "lighter in the legs",
-      "rise out of the crouch slightly",
-      "Again: stay a touch taller",
-      "Fix it: less squat, more spring",
-      "Now: ease up on the knee bend",
-      "Every time: don't sink so deep"
+      "Bend your knees",
+      "Get lower",
+      "Load the legs",
+      "Sit into it"
     ],
     "cue:trunk_tilt:low": [
-      "stand a little more upright",
-      "lift the chest",
-      "tall through the spine",
-      "straighten up at address",
-      "posture up before the swing",
-      "keep the trunk vertical",
-      "Again: stand a little more upright",
-      "Fix it: lift the chest",
-      "Now: tall through the spine",
-      "Every time: straighten up at address"
+      "Lean into it",
+      "Chest forward",
+      "Tilt up more",
+      "Lead with chest"
     ],
     "cue:trunk_tilt:high": [
-      "stay balanced, don't lean away",
-      "quiet upper body",
-      "keep the chest steady",
-      "no falling off the shot",
-      "control the lean",
-      "finish on balance",
-      "Again: stay balanced, don't lean away",
-      "Fix it: quiet upper body",
-      "Now: keep the chest steady",
-      "Every time: no falling off the shot"
+      "Stay balanced",
+      "Stay upright",
+      "Chest up",
+      "Hold your posture"
     ],
     "cue:elbow_angle:low": [
-      "extend through contact",
-      "free the arm out",
-      "unbend that elbow",
-      "reach through the ball",
-      "longer arm at the hit",
-      "stretch the hitting arm",
-      "Again: extend through contact",
-      "Fix it: free the arm out",
-      "Now: unbend that elbow",
-      "Every time: reach through the ball"
+      "Reach out more",
+      "Longer arm",
+      "Extend through it",
+      "Give it space"
     ],
     "cue:elbow_angle:high": [
-      "soften the elbow slightly",
-      "give the arm some flex",
-      "don't lock the arm out",
-      "relax the hitting elbow",
-      "a touch of bend at contact",
-      "keep the arm springy",
-      "Again: soften the elbow slightly",
-      "Fix it: give the arm some flex",
-      "Now: don't lock the arm out",
-      "Every time: relax the hitting elbow"
+      "Soften the elbow",
+      "Relax the arm",
+      "Slight elbow bend",
+      "Loose arm"
     ],
     "cue:hip_shoulder_sep:low": [
-      "coil shoulders past the hips",
-      "stretch the spring on the takeback",
-      "separate shoulders from hips",
-      "load the torso twist",
-      "wind the upper body more",
-      "let the shoulders lead the coil",
-      "Again: coil shoulders past the hips",
-      "Fix it: stretch the spring on the takeback",
-      "Now: separate shoulders from hips",
-      "Every time: load the torso twist"
+      "Shoulders past hips",
+      "Coil more",
+      "Twist and load",
+      "Wind it up"
     ],
     "cue:hip_shoulder_sep:high": [
-      "ease the coil back",
-      "less twist, more timing",
-      "don't over-wind the torso",
-      "smooth out the separation",
-      "calm the coil down",
-      "match hips and shoulders better",
-      "Again: ease the coil back",
-      "Fix it: less twist, more timing",
-      "Now: don't over-wind the torso",
-      "Every time: smooth out the separation"
+      "Less twist",
+      "Ease the coil",
+      "Smoother turn",
+      "Turn together"
     ],
     "cue:contact_in_front:low": [
-      "meet the ball out in front",
-      "take it earlier",
-      "contact further forward",
-      "strike before it gets deep",
-      "reach the contact point sooner",
-      "play the ball in front",
-      "Again: meet the ball out in front",
-      "Fix it: take it earlier",
-      "Now: contact further forward",
-      "Every time: strike before it gets deep"
+      "Hit it earlier",
+      "Out in front",
+      "Meet it sooner",
+      "Contact further forward"
     ],
     "cue:contact_in_front:high": [
-      "let the ball come to you",
-      "wait on it a touch",
-      "don't chase the contact",
-      "take it a beat later",
-      "relax, it will arrive",
-      "stay patient at contact",
-      "Again: let the ball come to you",
-      "Fix it: wait on it a touch",
-      "Now: don't chase the contact",
-      "Every time: take it a beat later"
+      "Let it come",
+      "Wait for it",
+      "Don't reach forward",
+      "A touch later"
     ],
     "cue:contact_height:low": [
-      "contact higher, stretch for it",
-      "reach up at the hit",
-      "go get it at the top",
-      "full stretch to the ball",
-      "strike at the peak",
-      "taller contact point",
-      "Again: contact higher, stretch for it",
-      "Fix it: reach up at the hit",
-      "Now: go get it at the top",
-      "Every time: full stretch to the ball"
+      "Reach up",
+      "Hit it higher",
+      "Full stretch",
+      "Top of the toss"
     ],
     "cue:contact_height:high": [
-      "let contact settle lower",
-      "don't overreach the toss",
-      "bring the strike zone down",
-      "hit it a touch lower",
-      "ease the reach back",
-      "find a comfortable height",
-      "Again: let contact settle lower",
-      "Fix it: don't overreach the toss",
-      "Now: bring the strike zone down",
-      "Every time: hit it a touch lower"
+      "Lower contact",
+      "Don't overreach",
+      "Hit it lower",
+      "Lower toss"
     ],
     "cue:wrist_finish_height:low": [
-      "finish higher over the shoulder",
-      "swing up through the finish",
-      "complete the follow-through",
-      "let the racket wrap high",
-      "finish tall",
-      "carry the swing all the way",
-      "Again: finish higher over the shoulder",
-      "Fix it: swing up through the finish",
-      "Now: complete the follow-through",
-      "Every time: let the racket wrap high"
+      "Finish higher",
+      "Over the shoulder",
+      "Swing all through",
+      "Full finish"
     ],
     "cue:wrist_finish_height:high": [
-      "relax the finish",
-      "let the follow-through breathe",
-      "don't force the wrap",
-      "softer finish this time",
-      "ease the racket down",
-      "smooth, not stiff, at the end",
-      "Again: relax the finish",
-      "Fix it: let the follow-through breathe",
-      "Now: don't force the wrap",
-      "Every time: softer finish this time"
+      "Shorter finish",
+      "Relax the finish",
+      "Softer finish",
+      "Less follow-through"
     ],
     "cue:prep_before_contact_ms:low": [
-      "start the preparation earlier",
-      "racket back sooner",
-      "prepare before the bounce",
-      "earlier takeback, easier swing",
-      "beat the ball with your prep",
-      "no rushing, start sooner",
-      "Again: start the preparation earlier",
-      "Fix it: racket back sooner",
-      "Now: prepare before the bounce",
-      "Every time: earlier takeback, easier swing"
+      "Racket back sooner",
+      "Prepare earlier",
+      "Turn before bounce",
+      "Get ready sooner"
     ],
     "cue:prep_before_contact_ms:high": [
-      "don't rush, let the swing breathe",
-      "smooth tempo, no hurry",
-      "give the swing its time",
-      "relax the rhythm",
-      "easy on the trigger",
-      "let the shot develop",
-      "Again: don't rush, let the swing breathe",
-      "Fix it: smooth tempo, no hurry",
-      "Now: give the swing its time",
-      "Every time: relax the rhythm"
+      "Smoother tempo",
+      "Don't freeze early",
+      "One smooth motion",
+      "Keep it flowing"
+    ],
+    "cue:toss_height:low": [
+      "Toss it higher",
+      "Higher toss",
+      "Lift the toss",
+      "Reach and release"
+    ],
+    "cue:toss_height:high": [
+      "Lower toss",
+      "Calmer toss",
+      "Toss it lower",
+      "Smaller toss"
+    ],
+    "cue:wrist_divergence:low": [
+      "Toss arm up",
+      "Hold that arm up",
+      "Point at the ball",
+      "Keep arm high"
+    ],
+    "cue:wrist_divergence:high": [
+      "Arms up together",
+      "Both arms rise",
+      "Sync the arms",
+      "Racket up sooner"
     ],
     "cue:split_step_rate:low": [
-      "split step before every ball",
-      "hop as they hit",
-      "land ready, every time",
-      "small bounce, big readiness",
-      "feet alive before each shot",
-      "time the split step",
-      "Again: split step before every ball",
-      "Fix it: hop as they hit",
-      "Now: land ready, every time",
-      "Every time: small bounce, big readiness"
+      "Split step",
+      "Hop as they hit",
+      "Bounce, then go",
+      "Land ready"
     ],
     "cue:split_step_rate:high": [
-      "calm the feet between balls",
-      "save the hops for the hit",
-      "settle the rhythm down",
-      "quieter feet, same readiness",
-      "fewer bounces, better timing",
-      "relax between shots",
-      "Again: calm the feet between balls",
-      "Fix it: save the hops for the hit",
-      "Now: settle the rhythm down",
-      "Every time: quieter feet, same readiness"
+      "Quieter feet",
+      "One split step",
+      "Calm the feet",
+      "Save the hop"
     ],
     "cue:stance_width:low": [
-      "wider base, feet outside shoulders",
-      "spread the stance",
-      "build a bigger platform",
-      "feet apart for balance",
-      "widen up before the swing",
-      "strong wide base",
-      "Again: wider base, feet outside shoulders",
-      "Fix it: spread the stance",
-      "Now: build a bigger platform",
-      "Every time: feet apart for balance"
+      "Wider base",
+      "Feet apart",
+      "Widen your stance",
+      "Spread the feet"
     ],
     "cue:stance_width:high": [
-      "bring the feet in a touch",
-      "narrow the base slightly",
-      "stance a bit tighter",
-      "don't over-spread the feet",
-      "comfortable width, not a split",
-      "ease the stance in",
-      "Again: bring the feet in a touch",
-      "Fix it: narrow the base slightly",
-      "Now: stance a bit tighter",
-      "Every time: don't over-spread the feet"
+      "Narrower stance",
+      "Feet in a touch",
+      "Tighter base",
+      "Closer feet"
     ],
     "cue:recovery_steps:low": [
-      "recover with quick shuffle steps",
-      "back to the middle, fast feet",
-      "shuffle home after every shot",
-      "quick steps to reset",
-      "never watch, recover",
-      "move back before the reply",
-      "Again: recover with quick shuffle steps",
-      "Fix it: back to the middle, fast feet",
-      "Now: shuffle home after every shot",
-      "Every time: quick steps to reset"
+      "Recover to middle",
+      "Quick feet back",
+      "Shuffle home",
+      "Move after hitting"
     ],
     "cue:recovery_steps:high": [
-      "calm the recovery down",
-      "fewer, bigger reset steps",
-      "smooth recovery, no scramble",
-      "easy feet on the way back",
-      "controlled steps to the middle",
-      "reset with rhythm",
-      "Again: calm the recovery down",
-      "Fix it: fewer, bigger reset steps",
-      "Now: smooth recovery, no scramble",
-      "Every time: easy feet on the way back"
+      "Smoother recovery",
+      "Fewer steps",
+      "Calm steps back",
+      "Easy recovery"
     ],
     "cue:racquet_angle:low": [
-      "extend the racquet through",
-      "drive the head through",
-      "racquet through the line",
-      "swing it on through",
-      "finish the racquet forward",
-      "send the head through",
-      "Again: extend the racquet through",
-      "Fix it: drive the head through",
-      "Now: racquet through the line",
-      "Every time: swing it on through"
+      "Level the racket",
+      "Lower the racket head",
+      "Racket head down",
+      "Flatten the racket"
+    ],
+    "cue:racquet_angle:high": [
+      "Racket head up",
+      "Lift the racket head",
+      "Don't drop the head",
+      "Firm wrist"
     ],
     "cue:racquet_height:low": [
-      "stretch taller for it",
-      "reach the racquet up",
-      "racquet head higher",
-      "full stretch up there",
-      "get up to it",
-      "strike at the peak",
-      "Again: stretch taller for it",
-      "Fix it: reach the racquet up",
-      "Now: racquet head higher",
-      "Every time: full stretch up there"
+      "Racket up high",
+      "Stretch up",
+      "Full reach",
+      "Hit at the top"
     ],
     "cue:racquet_height:high": [
-      "settle the contact down",
-      "ease the reach back",
-      "don't overreach up there",
-      "lower the strike slightly",
-      "comfortable reach, not max",
-      "repeatable contact height",
-      "Again: settle the contact down",
-      "Fix it: ease the reach back",
-      "Now: don't overreach up there",
-      "Every time: lower the strike slightly"
+      "Lower contact",
+      "Don't overreach",
+      "Ease the reach",
+      "Stay balanced"
     ],
-    "encourage": [
-      "that's it, lock it in",
-      "good, do it again",
-      "that's the standard",
-      "correct, repeat it",
-      "now we're working",
-      "that's a real shot",
-      "keep that, exactly that",
-      "better, hold the standard",
-      "clean rep",
-      "that swing earns the next drill",
-      "no notes on that one",
-      "strong, again"
+    "good": [
+      "Good, again",
+      "That's it",
+      "Same again",
+      "Right",
+      "Keep that"
     ],
-    "ack": [
-      "good",
-      "again",
-      "better",
-      "right",
-      "yes",
-      "that works",
-      "acceptable",
-      "cleaner",
-      "closer",
-      "keep going",
-      "more",
-      "hold that"
+    "better": [
+      "Better",
+      "Closer",
+      "More of that",
+      "Getting there"
     ],
-    "filler": [
-      "reset",
-      "next ball",
-      "stay sharp",
-      "focus up",
-      "work the feet",
-      "no coasting",
-      "earn the next one",
-      "concentrate",
-      "back to it",
-      "details win",
-      "keep the intensity",
-      "stay on task"
+    "fixed": [
+      "Fixed",
+      "That's locked in",
+      "Done, next thing",
+      "Three in a row"
     ],
     "system:see_you": [
       "I can see you",
@@ -403,28 +248,10 @@
       "that's time, debrief now",
       "wrap it, summary's ready"
     ],
-    "system:limited_view": [
-      "limited angle, footwork cues only",
-      "bad angle, footwork only",
-      "reposition me for full coaching",
-      "view's restricted, working with feet"
-    ],
     "system:stroke_transition": [
       "switch to {stroke}.",
       "next: {stroke}.",
       "{stroke} now, move."
-    ],
-    "milestone:best": [
-      "session best, that's the standard",
-      "new best, now repeat it",
-      "best of the day, hold that bar",
-      "that's the benchmark now"
-    ],
-    "milestone:streak": [
-      "clean streak, don't break it",
-      "stacking clean reps, keep going",
-      "streak's alive, stay disciplined",
-      "consecutive clean shots, that's work"
     ],
     "checkin:up": [
       "check: {avg} average, climbing, more",

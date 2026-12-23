@@ -51,10 +51,10 @@ void main() {
     sizeViewport(tester);
     await tester.pumpWidget(_app(db));
     await tester.pumpAndSettle();
-    expect(find.text('RALLYCOACH'), findsOneWidget);
-    expect(find.text('No sessions yet. The court is waiting.'),
+    expect(find.text('RallyCoach'), findsOneWidget);
+    expect(find.text('No sessions yet'),
         findsOneWidget);
-    expect(find.text('START SESSION'), findsOneWidget);
+    expect(find.text('Start session'), findsOneWidget);
     expect(find.byType(RcPrimaryButton), findsOneWidget);
     await unmount(tester);
   });
@@ -64,11 +64,11 @@ void main() {
     sizeViewport(tester);
     await tester.pumpWidget(_app(db));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('START SESSION'));
+    await tester.tap(find.text('Start session'));
     await tester.pumpAndSettle();
     expect(find.byType(SetupScreen), findsOneWidget);
     for (final label in [
-      'FULL ANALYSIS', 'FOREHAND', 'BACKHAND', 'SERVE', 'VOLLEY', 'FOOTWORK',
+      'All strokes', 'Forehand', 'Backhand', 'Serve', 'Volley', 'Footwork',
     ]) {
       expect(find.text(label), findsOneWidget);
     }
@@ -78,16 +78,16 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('drill tile selection snaps the border state', (tester) async {
+  testWidgets('drill tile selection shows as selected', (tester) async {
     sizeViewport(tester);
     await tester.pumpWidget(_app(db));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('START SESSION'));
+    await tester.tap(find.text('Start session'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('SERVE'));
+    await tester.tap(find.text('Serve'));
     await tester.pumpAndSettle();
     final tile = tester.widget<RcSelectTile>(find.ancestor(
-        of: find.text('SERVE'), matching: find.byType(RcSelectTile)));
+        of: find.text('Serve'), matching: find.byType(RcSelectTile)));
     expect(tile.selected, isTrue);
     await unmount(tester);
   });
@@ -98,8 +98,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Progress'));
     await tester.pumpAndSettle();
-    expect(find.text('PROGRESS'), findsOneWidget);
-    expect(find.text('SESSIONS'), findsOneWidget);
+    expect(find.text('No forehand sessions yet.'), findsOneWidget);
+    expect(find.text('Sessions'), findsOneWidget);
     await unmount(tester);
   });
 }

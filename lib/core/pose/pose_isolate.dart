@@ -25,6 +25,7 @@ import 'dart:typed_data';
 import 'package:tflite_flutter/tflite_flutter.dart';
 
 import '../camera/frame_converter.dart';
+import 'racquet_decoder.dart';
 
 /// One camera frame's bytes + geometry, ready to cross the isolate boundary.
 class PoseFrameRequest {
@@ -38,11 +39,15 @@ class PoseFrameRequest {
     required int uvRowStride,
     required int uvPixelStride,
     required int rotationDegrees,
+    CropRegion? crop,
+    bool racquetInLeftHand = false,
   }) : _message = <Object>[
           _kYuv,
           width,
           height,
           rotationDegrees,
+          _cropMessage(crop),
+          racquetInLeftHand,
           yPlane,
           uPlane,
           vPlane,
@@ -57,12 +62,42 @@ class PoseFrameRequest {
     required Uint8List bgra,
     required int rowStride,
     required int rotationDegrees,
-  }) : _message = <Object>[_kBgra, width, height, rotationDegrees, bgra, rowStride];
+    CropRegion? crop,
+    bool racquetInLeftHand = false,
+  }) : _message = <Object>[
+          _kBgra,
+          width,
+          height,
+          rotationDegrees,
+          _cropMessage(crop),
+          racquetInLeftHand,
+          bgra,
+          rowStride,
+        ];
 
   final List<Object> _message;
 
+  /// Empty = whole frame.
+  static List<double> _cropMessage(CropRegion? c) =>
+      c == null ? const [] : [c.x, c.y, c.size];
+
   static const _kYuv = 0;
   static const _kBgra = 1;
+}
+
+/// One frame's result: the pose plus a close-up of the racquet hand.
+class PoseResult {
+  const PoseResult({required this.keypoints, this.handCrop, this.handImage});
+
+  /// 17 × (x, y, score) flattened, in UPRIGHT source coordinates.
+  final Float32List keypoints;
+
+  /// Where [handImage] sits in the upright frame; null when the racquet hand
+  /// or trunk wasn't visible.
+  final CropRegion? handCrop;
+
+  /// [kRacquetInputSize]² packed RGB, ready for the racquet detector.
+  final Uint8List? handImage;
 }
 
 /// Spawns and talks to the worker. One request in flight at a time (the
@@ -73,7 +108,7 @@ class PoseIsolate {
   final Isolate _isolate;
   final SendPort _commands;
   final ReceivePort _responses;
-  Completer<Float32List>? _pending;
+  Completer<PoseResult>? _pending;
   bool _disposed = false;
 
   /// [modelBytes] is the raw TFLite flatbuffer; the worker creates its own
@@ -104,8 +139,15 @@ class PoseIsolate {
       final pending = worker._pending;
       worker._pending = null;
       if (pending == null) return;
-      if (message is Float32List) {
-        pending.complete(message);
+      if (message is List<Object?>) {
+        final region = message[1] as List<double>?;
+        pending.complete(PoseResult(
+          keypoints: message[0]! as Float32List,
+          handCrop: region == null
+              ? null
+              : CropRegion(x: region[0], y: region[1], size: region[2]),
+          handImage: message[2] as Uint8List?,
+        ));
       } else {
         pending.completeError(StateError('pose isolate: $message'));
       }
@@ -114,12 +156,11 @@ class PoseIsolate {
     return worker = PoseIsolate._(isolate, commands, responses);
   }
 
-  /// Returns 17 × (x, y, score) flattened, in UPRIGHT source coordinates
-  /// (letterbox already undone by the worker).
-  Future<Float32List> infer(PoseFrameRequest request) {
+  /// Coordinates come back with the crop/letterbox already undone.
+  Future<PoseResult> infer(PoseFrameRequest request) {
     assert(_pending == null, 'one frame in flight at a time');
     if (_disposed) return Future.error(StateError('pose isolate disposed'));
-    final completer = Completer<Float32List>();
+    final completer = Completer<PoseResult>();
     _pending = completer;
     _commands.send(request._message);
     return completer.future;
@@ -171,30 +212,39 @@ Future<void> _workerMain(List<Object> init) async {
       final width = msg[1] as int;
       final height = msg[2] as int;
       final rotation = msg[3] as int;
-      final ConvertedFrame converted;
-      if (kind == PoseFrameRequest._kYuv) {
-        converted = yuv420ToRgb(
-          width: width,
-          height: height,
-          yPlane: msg[4] as Uint8List,
-          uPlane: msg[5] as Uint8List,
-          vPlane: msg[6] as Uint8List,
-          yRowStride: msg[7] as int,
-          uvRowStride: msg[8] as int,
-          uvPixelStride: msg[9] as int,
-          outSize: inputSize,
-          rotationDegrees: rotation,
-        );
-      } else {
-        converted = bgraToRgb(
-          width: width,
-          height: height,
-          bgra: msg[4] as Uint8List,
-          rowStride: msg[5] as int,
-          outSize: inputSize,
-          rotationDegrees: rotation,
-        );
-      }
+      final region = msg[4] as List<double>;
+      final leftHand = msg[5] as bool;
+
+      ConvertedFrame convert(int outSize, CropRegion? crop) =>
+          kind == PoseFrameRequest._kYuv
+              ? yuv420ToRgb(
+                  width: width,
+                  height: height,
+                  yPlane: msg[6] as Uint8List,
+                  uPlane: msg[7] as Uint8List,
+                  vPlane: msg[8] as Uint8List,
+                  yRowStride: msg[9] as int,
+                  uvRowStride: msg[10] as int,
+                  uvPixelStride: msg[11] as int,
+                  outSize: outSize,
+                  rotationDegrees: rotation,
+                  crop: crop,
+                )
+              : bgraToRgb(
+                  width: width,
+                  height: height,
+                  bgra: msg[6] as Uint8List,
+                  rowStride: msg[7] as int,
+                  outSize: outSize,
+                  rotationDegrees: rotation,
+                  crop: crop,
+                );
+
+      final converted = convert(
+          inputSize,
+          region.isEmpty
+              ? null
+              : CropRegion(x: region[0], y: region[1], size: region[2]));
 
       final rgb = converted.image.bytes;
       final Uint8List tensorBytes;
@@ -221,7 +271,14 @@ Future<void> _workerMain(List<Object> init) async {
             ((raw[i * 3] * inputSize) - converted.padY) / converted.scale;
         kp[i * 3 + 2] = raw[i * 3 + 2];
       }
-      replies.send(kp);
+      final hand = racquetHandCrop(kp, leftHand: leftHand);
+      replies.send(<Object?>[
+        kp,
+        hand == null ? null : <double>[hand.x, hand.y, hand.size],
+        hand == null
+            ? null
+            : convert(kRacquetInputSize, hand).image.bytes,
+      ]);
     } catch (e) {
       replies.send('$e');
     }

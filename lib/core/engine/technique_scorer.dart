@@ -3,9 +3,11 @@
 /// Port of `python_lab/engine_math.py` — keep in lockstep.
 library;
 
+import 'dart:math' as math;
+
+import 'body_turn.dart';
 import 'engine_types.dart';
 import 'normalizer.dart';
-import 'racquet.dart';
 import 'shot_detector.dart';
 
 class ReferenceMetric {
@@ -62,60 +64,68 @@ class StrokeReference {
   final Map<String, List<double>> timing;
 }
 
-/// Measured values per phase. Preparation-phase quality is the LOADED
-/// position, so its metrics are measured at the backswing frame; the prep
-/// onset index feeds timing only.
+/// Smallest hitting-side knee angle on the way to contact, over 3-frame
+/// means. Knees bend towards wherever the hips face, so a single camera only
+/// sees the bend for part of the swing; taking the deepest moment means "bend
+/// your knees" is said only when the legs stayed straight throughout.
+double _deepestKneeBend(List<TimedKeypoints> frames, int start, int end) {
+  final knees = [
+    for (var i = start; i <= end; i++)
+      jointAngles(frames[i].keypoints).kneeFlexion,
+  ];
+  if (knees.length < 3) return knees.reduce(math.min);
+  var best = double.infinity;
+  for (var i = 1; i < knees.length - 1; i++) {
+    best = math.min(best, (knees[i - 1] + knees[i] + knees[i + 1]) / 3.0);
+  }
+  return best;
+}
+
+/// Measured values per phase. A value that this swing or this camera can't
+/// give is left out rather than guessed.
+///
+/// Preparation quality is the LOADED position, so it is measured at the
+/// backswing frame; the prep onset index feeds timing only.
 Map<String, Map<String, double>> measureMetrics(
   List<TimedKeypoints> frames,
   ShotPhases phases,
-  JointAngles addressAngles,
 ) {
-  final bwA = jointAngles(frames[phases.backswing].keypoints);
-  final prepA = bwA;
-  final ctA = jointAngles(frames[phases.contact].keypoints);
+  final a = phases.address, bw = phases.backswing, ct = phases.contact;
+  final bwA = jointAngles(frames[bw].keypoints);
+  final ctA = jointAngles(frames[ct].keypoints);
   final ftA = jointAngles(frames[phases.followEnd].keypoints);
-
-  double turn(JointAngles a) =>
-      wrapDeg(a.shoulderLineDeg - addressAngles.shoulderLineDeg).abs();
-  double hipTurn(JointAngles a) =>
-      wrapDeg(a.hipLineDeg - addressAngles.hipLineDeg).abs();
-
-  final prepMs = frames[phases.contact].timestampMs -
-      frames[phases.prep].timestampMs;
-
-  // Racquet skeleton at the backswing and contact frames (forearm-extension
-  // estimate unless an optical detector overrode it upstream). `racquet_drop`
-  // is the frame-tip height at the racket-drop frame (lower = the head has
-  // dropped deeper behind the player), `racquet_angle` the shaft orientation
-  // at contact, `racquet_height` the tip reach at contact.
-  final bwRk = racquetMetricsAt(frames[phases.backswing].keypoints);
-  final ctRk = racquetMetricsAt(frames[phases.contact].keypoints);
+  final turn = bodyTurn(frames, a, bw).abs();
+  final hipTurn = bodyTurn(frames, a, bw, hips: true).abs();
+  // The hand moves forward from backswing to contact, which says which way
+  // "in front" points in the image.
+  final forward = ctA.wristX >= bwA.wristX ? 1.0 : -1.0;
 
   final result = <String, Map<String, double>>{
     'preparation': {
-      'shoulder_turn': turn(prepA),
-      'knee_flexion': prepA.kneeFlexion,
-      'trunk_tilt': prepA.trunkTilt,
+      'shoulder_turn': turn,
+      'knee_flexion': _deepestKneeBend(frames, a, ct),
+      'trunk_tilt': bwA.trunkTilt,
     },
     'backswing': {
       'elbow_angle': bwA.elbowAngle,
-      'hip_shoulder_sep': (turn(bwA) - hipTurn(bwA)).abs(),
-      'shoulder_turn': turn(bwA),
-      'racquet_drop': bwRk.height,
+      'hip_shoulder_sep': (turn - hipTurn).abs(),
+      'shoulder_turn': turn,
     },
     'contact': {
       'elbow_angle': ctA.elbowAngle,
-      'contact_in_front': ctA.wristX,
-      'knee_flexion': ctA.kneeFlexion,
+      'contact_in_front': ctA.wristX * forward,
       'contact_height': ctA.wristHeight,
-      'racquet_angle': ctRk.angle,
-      'racquet_height': ctRk.height,
     },
     'follow_through': {
       'wrist_finish_height': ftA.wristHeight,
       'trunk_tilt': ftA.trunkTilt,
     },
-    'timing': {'prep_before_contact_ms': prepMs.toDouble()},
+    if (phases.prep != null)
+      'timing': {
+        'prep_before_contact_ms':
+            (frames[ct].timestampMs - frames[phases.prep!].timestampMs)
+                .toDouble(),
+      },
   };
 
   // Serve toss metrics: measured at the bimanual divergence peak frame.

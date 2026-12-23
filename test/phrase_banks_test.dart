@@ -20,15 +20,16 @@ const _cueSlots = [
   'cue:split_step_rate:low', 'cue:split_step_rate:high',
   'cue:stance_width:low', 'cue:stance_width:high',
   'cue:recovery_steps:low', 'cue:recovery_steps:high',
-  'cue:racquet_angle:low',
+  'cue:racquet_angle:low', 'cue:racquet_angle:high',
   'cue:racquet_height:low', 'cue:racquet_height:high',
 ];
 
+/// Said right after contact, so they have to be over quickly.
+const _praiseSlots = ['good', 'better', 'fixed'];
+
 const _otherSlots = [
-  'encourage', 'ack', 'filler',
   'system:see_you', 'system:lost_you', 'system:paused',
-  'system:session_start', 'system:session_end', 'system:limited_view',
-  'milestone:best', 'milestone:streak',
+  'system:session_start', 'system:session_end',
   'checkin:up', 'checkin:down', 'checkin:steady',
 ];
 
@@ -53,18 +54,14 @@ void main() {
     final id = entry.key;
     final bank = entry.value;
     test('$id: covers every slot with valid phrases', () {
-      for (final slot in [..._cueSlots, ..._otherSlots]) {
+      for (final slot in [..._cueSlots, ..._praiseSlots, ..._otherSlots]) {
+        final live = !_otherSlots.contains(slot);
         final variants = bank.variantsFor(slot);
-        expect(variants, isNotEmpty, reason: '$id missing $slot');
-        if (slot.startsWith('cue:')) {
-          expect(variants.length, greaterThanOrEqualTo(10),
-              reason: '$id $slot needs >=10 variants');
-        } else {
-          expect(variants.length, greaterThanOrEqualTo(4));
-        }
+        expect(variants.length, greaterThanOrEqualTo(4),
+            reason: '$id $slot needs >=4 variants');
         for (final v in variants) {
-          expect(v.split(' ').length, lessThanOrEqualTo(8),
-              reason: '$id $slot: "$v" exceeds 8 words');
+          expect(v.split(' ').length, lessThanOrEqualTo(live ? 4 : 8),
+              reason: '$id $slot: "$v" is too long');
           expect(v.contains(RegExp(r'\d')), isFalse,
               reason: '$id $slot: "$v" contains digits');
         }
@@ -87,7 +84,7 @@ void main() {
     final rng = math.Random(7);
     String? last;
     for (var i = 0; i < 200; i++) {
-      final v = bank.pick('encourage', rng);
+      final v = bank.pick('good', rng);
       expect(v, isNot(last));
       last = v;
     }

@@ -1,5 +1,4 @@
-/// Navigation map. Session-flow screens (camera/live) lock to landscape;
-/// everything else is portrait.
+/// Navigation map.
 library;
 
 import 'package:go_router/go_router.dart';
