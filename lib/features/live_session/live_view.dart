@@ -49,7 +49,7 @@ class LiveView extends StatelessWidget {
   Widget build(BuildContext context) {
     final focus = stats.focusMetricId;
     return Scaffold(
-      backgroundColor: RcColors.line,
+      backgroundColor: RcColors.ink,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -67,9 +67,9 @@ class LiveView extends StatelessWidget {
                 onBookmark: onBookmark,
                 onEnd: onEnd,
               ),
-              const Spacer(flex: 5),
+              const Spacer(flex: 6),
               Expanded(
-                flex: 6,
+                flex: 5,
                 child: _CallPanel(
                   caption: paused ? null : caption,
                   text: paused ? 'Paused' : caption?.text ?? '',
@@ -109,49 +109,75 @@ class _TopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final mm = '${elapsed.inMinutes}'.padLeft(2, '0');
     final ss = '${elapsed.inSeconds % 60}'.padLeft(2, '0');
-    return ColoredBox(
-      color: RcColors.line.withValues(alpha: 0.72),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            RcColors.ink.withValues(alpha: .85),
+            RcColors.ink.withValues(alpha: 0),
+          ],
+        ),
+      ),
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
-          child: Row(
+          padding: const EdgeInsets.fromLTRB(24, 8, 8, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title.toUpperCase(),
-                style: RcType.heading.copyWith(color: RcColors.court),
+              Row(
+                children: [
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        children: [
+                          Text(
+                            title,
+                            style: RcType.heading.copyWith(
+                              color: RcColors.paper,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Text(
+                            '$mm:$ss',
+                            style: RcType.stat.copyWith(
+                              color: RcColors.paper,
+                              fontSize: 30,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  _BarButton(
+                    icon: paused ? Icons.play_arrow : Icons.pause,
+                    label: paused ? 'Resume' : 'Pause',
+                    onPressed: onPauseToggle,
+                  ),
+                  _BarButton(
+                    icon: Icons.bookmark_add_outlined,
+                    label: 'Bookmark this moment',
+                    onPressed: onBookmark,
+                  ),
+                  _BarButton(
+                    icon: Icons.stop,
+                    label: 'End session',
+                    onPressed: onEnd,
+                  ),
+                ],
               ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Text(
-                  notice ?? (focus == null ? '' : 'Working on: $focus'),
-                  overflow: TextOverflow.ellipsis,
-                  style: RcType.body.copyWith(color: RcColors.ball),
+              if (notice != null || focus != null)
+                Text(
+                  notice ?? 'Working on: $focus',
+                  style: RcType.body.copyWith(
+                    color: RcColors.ball,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-              Text(
-                '$mm:$ss',
-                style: RcType.stat.copyWith(
-                  color: RcColors.court,
-                  fontSize: 20,
-                ),
-              ),
-              const SizedBox(width: 8),
-              _BarButton(
-                icon: paused ? Icons.play_arrow : Icons.pause,
-                label: paused ? 'Resume' : 'Pause',
-                onPressed: onPauseToggle,
-              ),
-              _BarButton(
-                icon: Icons.bookmark_add_outlined,
-                label: 'Bookmark this moment',
-                onPressed: onBookmark,
-              ),
-              _BarButton(
-                icon: Icons.stop,
-                label: 'End session',
-                onPressed: onEnd,
-              ),
             ],
           ),
         ),
@@ -173,7 +199,7 @@ class _BarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IconButton(
-    icon: Icon(icon, color: RcColors.court, size: 28),
+    icon: Icon(icon, color: RcColors.paper, size: 28),
     tooltip: label,
     constraints: const BoxConstraints.tightFor(width: 56, height: 52),
     onPressed: onPressed,
@@ -181,7 +207,7 @@ class _BarButton extends StatelessWidget {
 }
 
 /// The call, as big as it fits, next to the last score. Praise turns the
-/// whole panel ball green, so "that was right" reads as a colour before it
+/// whole panel ball yellow, so "that was right" reads as a colour before it
 /// reads as a word.
 class _CallPanel extends StatelessWidget {
   const _CallPanel({
@@ -198,32 +224,35 @@ class _CallPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final praise = caption?.kind == CoachUtteranceKind.praise;
     final long = text.length > 28;
-    final ink = praise ? RcColors.line : RcColors.court;
+    final ink = praise ? RcColors.ink : RcColors.paper;
     return Semantics(
       liveRegion: true,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: praise ? RcColors.ball : RcColors.line.withValues(alpha: 0.88),
+          color: praise ? RcColors.ball : RcColors.court.withValues(alpha: .93),
           borderRadius: RcDims.panelCorners,
         ),
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
-            child: Row(
+            padding: const EdgeInsets.fromLTRB(24, 18, 24, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
                   child: long
-                      ? Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            text,
-                            maxLines: 5,
-                            overflow: TextOverflow.ellipsis,
-                            style: RcType.body.copyWith(
-                              color: ink,
-                              fontSize: 26,
-                              fontWeight: FontWeight.w500,
+                      ? FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.topLeft,
+                          child: SizedBox(
+                            width: MediaQuery.sizeOf(context).width - 48,
+                            child: Text(
+                              text,
+                              style: RcType.body.copyWith(
+                                color: ink,
+                                fontSize: 24,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
                         )
@@ -231,16 +260,17 @@ class _CallPanel extends StatelessWidget {
                           fit: BoxFit.contain,
                           alignment: Alignment.centerLeft,
                           child: Text(
-                            text,
+                            _twoLines(text),
                             style: RcType.display.copyWith(
                               color: ink,
-                              fontSize: 120,
+                              fontSize: 200,
+                              height: .88,
                             ),
                           ),
                         ),
                 ),
                 if (stats.shots > 0) ...[
-                  const SizedBox(width: 28),
+                  const SizedBox(height: 16),
                   _Score(stats: stats, ink: ink),
                 ],
               ],
@@ -249,6 +279,18 @@ class _CallPanel extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Breaks a longer call at the space nearest its middle: on an upright
+  /// screen two short lines come out larger than one long one.
+  static String _twoLines(String text) {
+    if (text.length < 10) return text;
+    var best = -1;
+    for (var i = text.indexOf(' '); i >= 0; i = text.indexOf(' ', i + 1)) {
+      final middle = text.length / 2;
+      if (best < 0 || (i - middle).abs() < (best - middle).abs()) best = i;
+    }
+    return best < 0 ? text : text.replaceRange(best, best + 1, '\n');
   }
 }
 
@@ -260,24 +302,22 @@ class _Score extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FittedBox(
-    child: Column(
-      mainAxisAlignment: MainAxisAlignment.center,
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerLeft,
+    child: Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Text(
           '${stats.lastScore}',
-          style: RcType.statHero.copyWith(color: ink, fontSize: 84),
+          style: RcType.statHero.copyWith(color: ink, fontSize: 72),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(width: 14),
         Text(
           stats.isSessionBest
               ? 'Best today'
-              : 'avg ${stats.avgScore}  ·  ${stats.shots} '
+              : 'avg ${stats.avgScore}, ${stats.shots} '
                     '${stats.shots == 1 ? 'shot' : 'shots'}',
-          style: RcType.body.copyWith(
-            color: ink.withValues(alpha: 0.8),
-            fontSize: 18,
-          ),
+          style: RcType.body.copyWith(color: ink, fontSize: 20),
         ),
       ],
     ),

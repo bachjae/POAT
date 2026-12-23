@@ -27,8 +27,8 @@ class CourtCamera extends StatelessWidget {
       return const SizedBox.expand();
     }
     final size = source.lastSourceSize;
-    // Without a frame yet, assume the 16:9 the camera is opened with.
-    final width = size?.width ?? 1280, height = size?.height ?? 720;
+    // Without a frame yet, assume the upright 9:16 the camera is opened with.
+    final width = size?.width ?? 720, height = size?.height ?? 1280;
     return ClipRect(
       child: FittedBox(
         fit: BoxFit.cover,

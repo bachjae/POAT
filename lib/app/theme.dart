@@ -1,114 +1,121 @@
-/// "Fresh Court" design tokens — white + tennis-ball green.
+/// Design tokens, taken from the photos: a blue hard court in hard sun.
 ///
-/// The design language comes from a tennis ball on a fresh white court:
-/// clean white surfaces, deep green linework, and one thing that pops —
-/// the optic ball green. Yellow-green never appears twice in the same
-/// viewport at equal weight: it marks the single most important element.
+/// Two surfaces. Screens you use before and during play are on court (blue,
+/// photo running into the background). Screens you read afterwards are on
+/// paper (white). Ball yellow marks the one thing to press or notice.
 library;
 
 import 'package:flutter/material.dart';
 
 abstract final class RcColors {
-  /// App background — fresh court white.
-  static const court = Color(0xFFFFFFFF);
+  /// The court. Background before and during play, accents on paper.
+  static const court = Color(0xFF164296);
 
-  /// Cards, sheets — faint grass tint.
-  static const courtRaised = Color(0xFFF4F7F0);
+  /// Raised areas on the court.
+  static const courtLight = Color(0xFF2B57AE);
 
-  /// Primary text and linework — deep court green-black.
-  static const line = Color(0xFF13241B);
+  /// Background after play, and text on the court.
+  static const paper = Color(0xFFFFFFFF);
 
-  /// Secondary text, captions.
-  static const lineDim = Color(0xFF5F7367);
+  /// Cards on paper.
+  static const paperDim = Color(0xFFEFF3FA);
 
-  /// THE accent: tennis-ball optic green. Fills, arcs, charts, CTA
-  /// backgrounds only — never small text on white (contrast).
-  static const ball = Color(0xFFBFD730);
+  /// Text on paper; panels over the camera picture.
+  static const ink = Color(0xFF0A1730);
+  static const inkDim = Color(0xFF52607A);
 
-  /// Accent for text/icons on white where ball-green would fail contrast.
-  static const ballText = Color(0xFF2E7D32);
+  /// Secondary text on the court.
+  static const haze = Color(0xFFCBD9F5);
 
-  /// Errors / "needs work" only.
-  static const clay = Color(0xFFC4684A);
+  /// Ball yellow. Fills, and text on court or ink. Never text on paper.
+  static const ball = Color(0xFFDDF247);
 
-  /// Borders, dividers, inactive states.
-  static const net = Color(0xFFDCE5D8);
+  /// Needs work: on paper, and on the court.
+  static const coral = Color(0xFFC43D27);
+  static const coralLight = Color(0xFFFF9478);
+
+  /// Dividers and inactive states on paper.
+  static const rule = Color(0xFFD6DEEC);
 }
 
 abstract final class RcType {
+  static const _tall = 'Sofia Sans Extra Condensed';
+  static const _text = 'Sofia Sans';
+
   static const display = TextStyle(
-    fontFamily: 'Archivo Black',
-    fontSize: 44,
-    height: 1.05,
-    letterSpacing: -0.44,
-    color: RcColors.line,
+    fontFamily: _tall,
+    fontSize: 68,
+    height: 0.9,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -0.7,
+    color: RcColors.ink,
   );
 
   static const title = TextStyle(
-    fontFamily: 'Archivo Black',
-    fontSize: 28,
-    height: 1.1,
-    letterSpacing: -0.28,
-    color: RcColors.line,
+    fontFamily: _tall,
+    fontSize: 46,
+    height: 0.95,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -0.4,
+    color: RcColors.ink,
   );
 
   static const heading = TextStyle(
-    fontFamily: 'Archivo Black',
-    fontSize: 20,
-    height: 1.15,
-    letterSpacing: -0.2,
-    color: RcColors.line,
+    fontFamily: _tall,
+    fontSize: 30,
+    height: 1,
+    fontWeight: FontWeight.w800,
+    color: RcColors.ink,
   );
 
   static const body = TextStyle(
-    fontFamily: 'Inter',
-    fontSize: 16,
-    height: 1.4,
-    color: RcColors.line,
+    fontFamily: _text,
+    fontSize: 17,
+    height: 1.35,
+    color: RcColors.ink,
   );
 
   static const bodyDim = TextStyle(
-    fontFamily: 'Inter',
-    fontSize: 16,
-    height: 1.4,
-    color: RcColors.lineDim,
+    fontFamily: _text,
+    fontSize: 17,
+    height: 1.35,
+    color: RcColors.inkDim,
   );
 
   static const caption = TextStyle(
-    fontFamily: 'Inter',
-    fontSize: 13,
+    fontFamily: _text,
+    fontSize: 14,
     height: 1.3,
-    color: RcColors.lineDim,
+    color: RcColors.inkDim,
   );
 
-  /// Numbers only — scores, timers, counts. Tabular figures.
+  /// Scores, timers, counts.
   static const stat = TextStyle(
-    fontFamily: 'JetBrains Mono',
-    fontSize: 16,
-    fontWeight: FontWeight.w500,
+    fontFamily: _tall,
+    fontSize: 24,
+    height: 1,
+    fontWeight: FontWeight.w700,
     fontFeatures: [FontFeature.tabularFigures()],
-    color: RcColors.line,
+    color: RcColors.ink,
   );
 
   static const statHero = TextStyle(
-    fontFamily: 'JetBrains Mono',
-    fontSize: 56,
-    fontWeight: FontWeight.w500,
-    height: 1.0,
-    fontFeatures: [FontFeature.tabularFigures()],
-    color: RcColors.ballText,
+    fontFamily: _tall,
+    fontSize: 96,
+    height: 0.8,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -1,
+    color: RcColors.ink,
   );
 }
 
-/// 4dp grid; screen padding 20dp; one corner radius for cards, tiles,
-/// buttons and chips.
 abstract final class RcDims {
   static const screenPadding = 20.0;
-  static const radius = 16.0;
+  static const radius = 22.0;
   static const corners = BorderRadius.all(Radius.circular(radius));
 
-  /// Panels that sit on the bottom edge of the camera picture.
-  static const panelCorners = BorderRadius.vertical(top: Radius.circular(28));
+  /// Sheets that slide over a photo or the camera picture.
+  static const panelCorners = BorderRadius.vertical(top: Radius.circular(32));
   static const hairline = 1.0;
 }
 
@@ -117,44 +124,54 @@ ThemeData buildRallyCoachTheme() {
   final base = ThemeData(
     useMaterial3: true,
     brightness: Brightness.light,
-    scaffoldBackgroundColor: RcColors.court,
-    fontFamily: 'Inter',
+    scaffoldBackgroundColor: RcColors.paper,
+    fontFamily: 'Sofia Sans',
     colorScheme: ColorScheme.fromSeed(
-      seedColor: RcColors.ballText,
+      seedColor: RcColors.court,
       brightness: Brightness.light,
-      surface: RcColors.court,
-      primary: RcColors.ballText,
+      surface: RcColors.paper,
+      primary: RcColors.court,
       secondary: RcColors.ball,
-      error: RcColors.clay,
+      error: RcColors.coral,
     ),
   );
   return base.copyWith(
     textTheme: base.textTheme.apply(
-      bodyColor: RcColors.line,
-      displayColor: RcColors.line,
+      bodyColor: RcColors.ink,
+      displayColor: RcColors.ink,
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: RcColors.court,
+        textStyle: RcType.body.copyWith(fontWeight: FontWeight.w700),
+      ),
     ),
     dividerTheme: const DividerThemeData(
-      color: RcColors.net,
+      color: RcColors.rule,
       thickness: RcDims.hairline,
       space: RcDims.hairline,
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: RcColors.court,
-      foregroundColor: RcColors.line,
+      titleSpacing: 20,
+      backgroundColor: RcColors.paper,
+      foregroundColor: RcColors.ink,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
       titleTextStyle: RcType.heading,
     ),
     cardTheme: const CardThemeData(
-      color: RcColors.courtRaised,
+      color: RcColors.paperDim,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(borderRadius: radius),
     ),
     snackBarTheme: const SnackBarThemeData(
-      backgroundColor: RcColors.line,
-      contentTextStyle: TextStyle(fontFamily: 'Inter', color: RcColors.court),
+      backgroundColor: RcColors.ink,
+      contentTextStyle: TextStyle(
+        fontFamily: 'Sofia Sans',
+        color: RcColors.paper,
+      ),
       shape: RoundedRectangleBorder(borderRadius: radius),
     ),
   );

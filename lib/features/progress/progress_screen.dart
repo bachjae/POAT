@@ -1,8 +1,9 @@
-/// Progress (DESIGN 2.7): trend chart (the Rally Arc as data) + history.
+/// Progress: how a stroke is trending, its usual faults, and past sessions.
 library;
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -63,48 +64,71 @@ class ProgressScreen extends ConsumerWidget {
     final activeGoals = ref.watch(_activeGoalsProvider);
 
     return Scaffold(
-      body: SafeArea(
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
         child: ListView(
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: const EdgeInsets.only(bottom: 24),
           children: [
-            const Padding(
-              padding: _side,
-              child: Text('Progress', style: RcType.title),
-            ),
-            const SizedBox(height: 16),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: _side,
-              child: Row(
-                children: [
-                  for (final (i, (id, label)) in _strokes.indexed) ...[
-                    if (i > 0) const SizedBox(width: 8),
-                    RcChip(
-                      label: label,
-                      selected: stroke == id,
-                      onTap: () =>
-                          ref.read(_strokeFilterProvider.notifier).set(id),
+            ColoredBox(
+              color: RcColors.court,
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: _side.copyWith(top: 12, bottom: 16),
+                      child: Text(
+                        'Progress',
+                        style: RcType.title.copyWith(color: RcColors.paper),
+                      ),
+                    ),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: _side,
+                      child: Row(
+                        children: [
+                          for (final (i, (id, label)) in _strokes.indexed) ...[
+                            if (i > 0) const SizedBox(width: 8),
+                            RcChip(
+                              label: label,
+                              selected: stroke == id,
+                              onTap: () => ref
+                                  .read(_strokeFilterProvider.notifier)
+                                  .set(id),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 28, 20, 20),
+                      child: SizedBox(
+                        height: 230,
+                        child: trend.when(
+                          loading: () => const SizedBox.shrink(),
+                          error: (_, _) => const SizedBox.shrink(),
+                          data: (points) => points.isEmpty
+                              ? Center(
+                                  child: Text(
+                                    'No $stroke sessions yet.',
+                                    style: RcType.body.copyWith(
+                                      color: RcColors.haze,
+                                    ),
+                                  ),
+                                )
+                              : _TrendChart(points: points),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      height: 28,
+                      decoration: const BoxDecoration(
+                        color: RcColors.paper,
+                        borderRadius: RcDims.panelCorners,
+                      ),
                     ),
                   ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            Padding(
-              padding: _side,
-              child: SizedBox(
-                height: 200,
-                child: trend.when(
-                  loading: () => const SizedBox.shrink(),
-                  error: (_, _) => const SizedBox.shrink(),
-                  data: (points) => points.isEmpty
-                      ? Center(
-                          child: Text(
-                            'No $stroke sessions yet.',
-                            style: RcType.bodyDim,
-                          ),
-                        )
-                      : _TrendChart(points: points),
                 ),
               ),
             ),
@@ -156,7 +180,7 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: _side.copyWith(top: 28),
+    padding: _side.copyWith(top: 24),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [RcSectionLabel(title), child],
@@ -183,8 +207,8 @@ class _TrendChart extends StatelessWidget {
         borderData: FlBorderData(
           show: true,
           border: const Border(
-            left: BorderSide(color: RcColors.net),
-            bottom: BorderSide(color: RcColors.net),
+            left: BorderSide(color: RcColors.haze, width: 2),
+            bottom: BorderSide(color: RcColors.haze, width: 2),
           ),
         ),
         titlesData: FlTitlesData(
@@ -197,14 +221,11 @@ class _TrendChart extends StatelessWidget {
           leftTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
-              interval: 20,
+              interval: 25,
               reservedSize: 36,
               getTitlesWidget: (v, _) => Text(
                 '${v.round()}',
-                style: RcType.stat.copyWith(
-                  fontSize: 12,
-                  color: RcColors.lineDim,
-                ),
+                style: RcType.stat.copyWith(fontSize: 17, color: RcColors.haze),
               ),
             ),
           ),
@@ -226,8 +247,8 @@ class _TrendChart extends StatelessWidget {
                   child: Text(
                     '${d.month}/${d.day}',
                     style: RcType.stat.copyWith(
-                      fontSize: 12,
-                      color: RcColors.lineDim,
+                      fontSize: 17,
+                      color: RcColors.haze,
                     ),
                   ),
                 );
@@ -236,20 +257,19 @@ class _TrendChart extends StatelessWidget {
           ),
         ),
         lineBarsData: [
-          // The chart line IS the Rally Arc (signature element use #4).
           LineChartBarData(
             spots: spots,
             isCurved: true,
-            color: RcColors.ballText,
-            barWidth: 3,
+            color: RcColors.paper,
+            barWidth: 5,
             preventCurveOverShooting: true,
             dotData: FlDotData(
               show: true,
               checkToShowDot: (spot, bar) => spot.x == spots.last.x,
               getDotPainter: (spot, _, _, _) => FlDotCirclePainter(
-                radius: 6,
+                radius: 9,
                 color: RcColors.ball,
-                strokeColor: RcColors.ballText,
+                strokeColor: RcColors.court,
                 strokeWidth: 3,
               ),
             ),
@@ -340,7 +360,7 @@ class _GoalRow extends ConsumerWidget {
                 Text(
                   'Missed $currentPct of shots, aiming for $targetPct',
                   style: RcType.caption.copyWith(
-                    color: onTrack ? RcColors.ballText : RcColors.clay,
+                    color: onTrack ? RcColors.court : RcColors.coral,
                   ),
                 ),
               ],
@@ -349,7 +369,7 @@ class _GoalRow extends ConsumerWidget {
           IconButton(
             tooltip: 'Remove goal',
             onPressed: onDeactivate,
-            icon: const Icon(Icons.close, size: 20, color: RcColors.lineDim),
+            icon: const Icon(Icons.close, size: 20, color: RcColors.inkDim),
           ),
         ],
       ),
@@ -386,33 +406,28 @@ class _SessionRow extends StatelessWidget {
     return InkWell(
       onTap: () => context.push('/summary/${row.id}'),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
+        padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(
           children: [
-            SizedBox(
-              width: 76,
-              child: Text(
-                '${_months[d.month - 1]} ${d.day}',
-                style: RcType.stat.copyWith(fontSize: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: RcType.body.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    '${_months[d.month - 1]} ${d.day}, '
+                    '${row.durationS ~/ 60} min',
+                    style: RcType.caption,
+                  ),
+                ],
               ),
             ),
-            Expanded(child: Text(label, style: RcType.body)),
-            SizedBox(
-              width: 44,
-              child: Text(
-                '${row.overallScore.round()}',
-                style: RcType.stat.copyWith(color: RcColors.ballText),
-              ),
-            ),
-            SizedBox(
-              width: 48,
-              child: Text(
-                '${row.durationS ~/ 60}m',
-                style: RcType.stat.copyWith(
-                  fontSize: 13,
-                  color: RcColors.lineDim,
-                ),
-              ),
+            Text(
+              '${row.overallScore.round()}',
+              style: RcType.stat.copyWith(fontSize: 40),
             ),
           ],
         ),

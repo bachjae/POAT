@@ -1,4 +1,4 @@
-/// Shared Fresh Court building blocks: buttons, hairlines, chips, stats.
+/// Shared building blocks: photos, buttons, tiles, bars.
 library;
 
 import 'package:flutter/material.dart';
@@ -9,8 +9,152 @@ import '../../app/theme.dart';
 String sentence(String s) =>
     s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
-/// Full-width primary CTA — ball-green fill, deep-green Archivo.
-/// The only ball-green button allowed per screen.
+/// The photo that stands for a stroke, or for a whole session.
+String strokePhoto(String stroke) => switch (stroke) {
+  'forehand' || 'backhand' => 'court',
+  'serve' => 'leap',
+  'footwork' => 'footwork',
+  _ => 'sunset',
+};
+
+/// Each photo's shape (width over height) and where its subject is (0..1),
+/// so no crop cuts it off.
+const _photos = {
+  'court': (2 / 3, Offset(.72, .6)),
+  'footwork': (2 / 3, Offset(.42, .5)),
+  'leap': (1.5, Offset(.77, .42)),
+  'sunset': (1.5, Offset(.7, .62)),
+};
+
+/// A bundled photo, cropped around its subject. Decorative: the text beside
+/// it carries the meaning.
+class RcPhoto extends StatelessWidget {
+  const RcPhoto(this.name, {super.key, this.subjectAt = const Offset(.5, .5)});
+
+  final String name;
+
+  /// Where in the box the subject should sit (0..1).
+  final Offset subjectAt;
+
+  static double _align(double box, double image, double subject, double at) {
+    final spare = image - box;
+    if (spare <= 0) return 0;
+    final start = (image * subject - box * at).clamp(0.0, spare);
+    return start / spare * 2 - 1;
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final (ratio, subject) = _photos[name]!;
+      final size = box.biggest;
+      var alignment = Alignment.center;
+      if (size.isFinite && !size.isEmpty) {
+        final wide = size.aspectRatio > ratio;
+        final image = wide
+            ? Size(size.width, size.width / ratio)
+            : Size(size.height * ratio, size.height);
+        alignment = Alignment(
+          _align(size.width, image.width, subject.dx, subjectAt.dx),
+          _align(size.height, image.height, subject.dy, subjectAt.dy),
+        );
+      }
+      return Image.asset(
+        'assets/photos/$name.webp',
+        width: double.infinity,
+        height: double.infinity,
+        fit: BoxFit.cover,
+        alignment: alignment,
+        excludeFromSemantics: true,
+      );
+    },
+  );
+}
+
+/// Photo at the top of a screen that fades into the surface below it, with
+/// [child] standing on the lower edge.
+class RcPhotoHero extends StatelessWidget {
+  const RcPhotoHero({
+    super.key,
+    required this.photo,
+    required this.minHeight,
+    required this.child,
+    this.subjectAt = const Offset(.5, .42),
+    this.photoPart = .84,
+  });
+
+  final String photo;
+  final double minHeight;
+  final Widget child;
+  final Offset subjectAt;
+
+  /// How much of the height the photo takes; the rest is plain court, so
+  /// text there never sits on the picture.
+  final double photoPart;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(minHeight: minHeight),
+    child: Stack(
+      alignment: Alignment.bottomLeft,
+      children: [
+        Positioned.fill(
+          child: FractionallySizedBox(
+            alignment: Alignment.topCenter,
+            heightFactor: photoPart,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0x660A1730),
+                    Color(0x00164296),
+                    Color(0x00164296),
+                    Color(0xD9164296),
+                    RcColors.court,
+                  ],
+                  stops: [0, .2, .5, .82, .98],
+                ),
+              ),
+              child: RcPhoto(photo, subjectAt: subjectAt),
+            ),
+          ),
+        ),
+        child,
+      ],
+    ),
+  );
+}
+
+/// Round icon button readable on any photo.
+class RcPhotoButton extends StatelessWidget {
+  const RcPhotoButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tooltip,
+    style: IconButton.styleFrom(
+      backgroundColor: RcColors.ink.withValues(alpha: .55),
+      foregroundColor: RcColors.paper,
+      minimumSize: const Size(48, 48),
+    ),
+    icon: Icon(icon),
+    onPressed: onPressed,
+  );
+}
+
+/// Full-width primary action, ball yellow. One per screen.
 class RcPrimaryButton extends StatelessWidget {
   const RcPrimaryButton({
     super.key,
@@ -24,19 +168,26 @@ class RcPrimaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: double.infinity,
-    height: 56,
+    height: 62,
     child: FilledButton(
       style: FilledButton.styleFrom(
         backgroundColor: RcColors.ball,
-        foregroundColor: RcColors.line,
-        disabledBackgroundColor: RcColors.net,
-        disabledForegroundColor: RcColors.lineDim,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(RcDims.radius)),
-        ),
+        foregroundColor: RcColors.ink,
+        disabledBackgroundColor: RcColors.rule,
+        disabledForegroundColor: RcColors.inkDim,
+        shape: const StadiumBorder(),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
       ),
       onPressed: onPressed,
-      child: Text(label, style: RcType.heading.copyWith(color: RcColors.line)),
+      child: FittedBox(
+        child: Text(
+          label,
+          style: RcType.body.copyWith(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
     ),
   );
 }
@@ -47,26 +198,35 @@ class RcOutlineButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.expanded = true,
+    this.height = 54,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final bool expanded;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
     final button = SizedBox(
-      height: 52,
+      height: height,
       child: OutlinedButton(
         style: OutlinedButton.styleFrom(
-          foregroundColor: RcColors.line,
-          side: const BorderSide(color: RcColors.line, width: 1),
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(RcDims.radius)),
-          ),
+          foregroundColor: RcColors.ink,
+          side: const BorderSide(color: RcColors.ink, width: 2),
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
         ),
         onPressed: onPressed,
-        child: Text(label, style: RcType.heading.copyWith(fontSize: 16)),
+        child: FittedBox(
+          child: Text(
+            label,
+            style: RcType.body.copyWith(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
       ),
     );
     return expanded ? SizedBox(width: double.infinity, child: button) : button;
@@ -81,14 +241,14 @@ class Hairline extends StatelessWidget {
   Widget build(BuildContext context) => const Divider(height: RcDims.hairline);
 }
 
-/// Monospace stat with optional dim label, e.g. "FH 68".
+/// Number with optional dim label, e.g. "FH 68".
 class StatText extends StatelessWidget {
   const StatText({
     super.key,
     required this.value,
     this.label,
     this.size = 16,
-    this.color = RcColors.line,
+    this.color = RcColors.ink,
   });
 
   final String value;
@@ -114,7 +274,8 @@ class StatText extends StatelessWidget {
   );
 }
 
-/// Selectable tile used in the drill grid; the chosen one goes dark.
+/// Big tile you can pick: strokes and coaches. The chosen one turns ball
+/// yellow.
 class RcSelectTile extends StatelessWidget {
   const RcSelectTile({
     super.key,
@@ -122,99 +283,108 @@ class RcSelectTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.note,
+    this.order,
+    this.height = 88,
   });
 
   final String label;
 
   /// One line under the label.
   final String? note;
+
+  /// Position in a multi-stroke session.
+  final int? order;
   final bool selected;
   final VoidCallback onTap;
+  final double height;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    borderRadius: const BorderRadius.all(Radius.circular(RcDims.radius)),
-    child: AnimatedContainer(
-      // Colour snaps — no scale bounce, per motion rules.
-      duration: const Duration(milliseconds: 120),
-      constraints: const BoxConstraints(minHeight: 68),
-      decoration: BoxDecoration(
-        color: selected ? RcColors.line : RcColors.courtRaised,
-        borderRadius: const BorderRadius.all(Radius.circular(RcDims.radius)),
-      ),
-      alignment: Alignment.centerLeft,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: RcType.heading.copyWith(
-              fontSize: 18,
-              color: selected ? RcColors.court : RcColors.line,
+  Widget build(BuildContext context) {
+    final color = selected ? RcColors.ink : RcColors.paper;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? RcColors.ball : RcColors.courtLight,
+        borderRadius: RcDims.corners,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: BoxConstraints(minHeight: height),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            alignment: Alignment.bottomLeft,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          style: RcType.heading.copyWith(
+                            fontSize: 34,
+                            color: color,
+                          ),
+                        ),
+                      ),
+                      if (note != null)
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            note!,
+                            style: RcType.caption.copyWith(color: color),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (order != null)
+                  Text('$order', style: RcType.heading.copyWith(fontSize: 34)),
+              ],
             ),
           ),
-          if (note != null)
-            Text(
-              note!,
-              style: RcType.caption.copyWith(
-                color: selected ? RcColors.net : RcColors.lineDim,
-              ),
-            ),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-/// Choice with a short tagline (coach picker, settings).
+/// Pill filter on the court.
 class RcChip extends StatelessWidget {
   const RcChip({
     super.key,
     required this.label,
     required this.selected,
     required this.onTap,
-    this.sublabel,
   });
 
   final String label;
-  final String? sublabel;
   final bool selected;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(RcDims.radius),
-    child: Container(
-      constraints: const BoxConstraints(minHeight: 48),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: selected ? RcColors.line : RcColors.courtRaised,
-        borderRadius: BorderRadius.circular(RcDims.radius),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: RcType.body.copyWith(
-              fontWeight: FontWeight.w600,
-              color: selected ? RcColors.court : RcColors.line,
-            ),
+  Widget build(BuildContext context) => Material(
+    color: selected ? RcColors.ball : RcColors.courtLight,
+    shape: const StadiumBorder(),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: RcType.body.copyWith(
+            fontWeight: FontWeight.w700,
+            color: selected ? RcColors.ink : RcColors.paper,
           ),
-          if (sublabel != null)
-            Text(
-              sublabel!,
-              style: RcType.caption.copyWith(
-                color: selected ? RcColors.net : RcColors.lineDim,
-              ),
-            ),
-        ],
+        ),
       ),
     ),
   );
@@ -237,9 +407,8 @@ class RcStatusChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     decoration: BoxDecoration(
-      color: RcColors.court.withValues(alpha: 0.9),
-      borderRadius: const BorderRadius.all(Radius.circular(RcDims.radius)),
-      border: Border.all(color: RcColors.net),
+      color: RcColors.paperDim,
+      borderRadius: BorderRadius.circular(RcDims.radius),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
@@ -307,7 +476,7 @@ class _DotState extends State<_Dot> with SingleTickerProviderStateMixin {
   );
 }
 
-/// Dark card for the one thing to work on. One per screen.
+/// Court-blue card for the one thing to work on. One per screen.
 class RcFocusCard extends StatelessWidget {
   const RcFocusCard({
     super.key,
@@ -326,10 +495,10 @@ class RcFocusCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: double.infinity,
     decoration: const BoxDecoration(
-      color: RcColors.line,
-      borderRadius: BorderRadius.all(Radius.circular(RcDims.radius)),
+      color: RcColors.court,
+      borderRadius: RcDims.corners,
     ),
-    padding: const EdgeInsets.all(20),
+    padding: const EdgeInsets.all(22),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -341,9 +510,9 @@ class RcFocusCard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        Text(title, style: RcType.title.copyWith(color: RcColors.court)),
+        Text(title, style: RcType.title.copyWith(color: RcColors.paper)),
         const SizedBox(height: 8),
-        Text(detail, style: RcType.body.copyWith(color: RcColors.net)),
+        Text(detail, style: RcType.body.copyWith(color: RcColors.haze)),
         ?child,
       ],
     ),
@@ -352,17 +521,30 @@ class RcFocusCard extends StatelessWidget {
 
 /// Heading above a block of content.
 class RcSectionLabel extends StatelessWidget {
-  const RcSectionLabel(this.text, {super.key, this.trailing});
+  const RcSectionLabel(
+    this.text, {
+    super.key,
+    this.trailing,
+    this.onCourt = false,
+  });
 
   final String text;
+  final bool onCourt;
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.only(bottom: 12),
     child: Row(
       children: [
-        Expanded(child: Text(text, style: RcType.heading)),
+        Expanded(
+          child: Text(
+            text,
+            style: RcType.heading.copyWith(
+              color: onCourt ? RcColors.paper : RcColors.ink,
+            ),
+          ),
+        ),
         ?trailing,
       ],
     ),
@@ -377,6 +559,7 @@ class RcScoreBar extends StatelessWidget {
     required this.value,
     this.valueText,
     this.flagged = false,
+    this.onCourt = false,
   });
 
   final String label;
@@ -385,44 +568,52 @@ class RcScoreBar extends StatelessWidget {
   final double value;
   final String? valueText;
   final bool flagged;
+  final bool onCourt;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    child: Row(
-      children: [
-        SizedBox(
-          width: 148,
-          child: Text(
-            label,
-            style: RcType.body.copyWith(fontSize: 15),
-            overflow: TextOverflow.ellipsis,
+  Widget build(BuildContext context) {
+    final text = onCourt ? RcColors.paper : RcColors.ink;
+    final alarm = onCourt ? RcColors.coralLight : RcColors.coral;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: RcType.body.copyWith(
+                    color: text,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                valueText ?? '${(value * 100).round()}',
+                style: RcType.stat.copyWith(color: flagged ? alarm : text),
+              ),
+            ],
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(5),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
             child: LinearProgressIndicator(
               value: value.clamp(0.0, 1.0),
-              backgroundColor: RcColors.courtRaised,
-              color: flagged ? RcColors.clay : RcColors.ballText,
-              minHeight: 10,
+              backgroundColor: onCourt
+                  ? RcColors.courtLight
+                  : RcColors.paperDim,
+              color: flagged
+                  ? alarm
+                  : onCourt
+                  ? RcColors.paper
+                  : RcColors.court,
+              minHeight: 12,
             ),
           ),
-        ),
-        SizedBox(
-          width: 48,
-          child: Text(
-            valueText ?? '${(value * 100).round()}',
-            textAlign: TextAlign.end,
-            style: RcType.stat.copyWith(
-              fontSize: 15,
-              color: flagged ? RcColors.clay : RcColors.line,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

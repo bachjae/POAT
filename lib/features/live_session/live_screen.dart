@@ -1,4 +1,4 @@
-/// Live session (DESIGN 2.4, landscape): feeds the running session into
+/// Live session (DESIGN 2.4): feeds the running session into
 /// [LiveView].
 library;
 
@@ -104,7 +104,6 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     final result = await session.orchestrator.end(highlights: _highlights);
     await ref.read(activeSessionProvider.notifier).stop();
     await WakelockPlus.disable();
-    await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     if (mounted) context.pushReplacement('/summary/${result.sessionId}');
   }
 

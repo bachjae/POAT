@@ -31,7 +31,10 @@ class SettingsScreen extends ConsumerWidget {
     final frontCamera = ref.watch(_settingProvider('use_front_camera'));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile', style: RcType.title)),
+      appBar: AppBar(
+        toolbarHeight: 72,
+        title: const Text('Profile', style: RcType.title),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(RcDims.screenPadding),
         children: [
@@ -54,7 +57,7 @@ class SettingsScreen extends ConsumerWidget {
                   },
                   dotColor: status == BrainStatus.ready
                       ? RcColors.ball
-                      : RcColors.net,
+                      : RcColors.rule,
                 ),
               ),
             ],
@@ -83,7 +86,7 @@ class SettingsScreen extends ConsumerWidget {
             data: (value) => SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Left-handed player', style: RcType.body),
-              activeTrackColor: RcColors.ball,
+              activeTrackColor: RcColors.court,
               value: value == 'true',
               onChanged: (v) async {
                 await ref
@@ -104,7 +107,7 @@ class SettingsScreen extends ConsumerWidget {
                 'You can also flip cameras on the setup screen.',
                 style: RcType.caption,
               ),
-              activeTrackColor: RcColors.ball,
+              activeTrackColor: RcColors.court,
               value: value == 'true',
               onChanged: (v) async {
                 await ref
@@ -151,7 +154,7 @@ class SettingsScreen extends ConsumerWidget {
               final confirmed = await showDialog<bool>(
                 context: context,
                 builder: (context) => AlertDialog(
-                  backgroundColor: RcColors.court,
+                  backgroundColor: RcColors.paper,
                   title: const Text(
                     'Delete everything?',
                     style: RcType.heading,
@@ -170,7 +173,7 @@ class SettingsScreen extends ConsumerWidget {
                       onPressed: () => Navigator.pop(context, true),
                       child: Text(
                         'Delete',
-                        style: RcType.body.copyWith(color: RcColors.clay),
+                        style: RcType.body.copyWith(color: RcColors.coral),
                       ),
                     ),
                   ],
@@ -219,8 +222,8 @@ class _ProModelImporterState extends ConsumerState<_ProModelImporter> {
                       ? 'Ready'
                       : 'Not installed',
                   dotColor: snap.data == BrainStatus.ready
-                      ? RcColors.ballText
-                      : RcColors.net,
+                      ? RcColors.court
+                      : RcColors.rule,
                 ),
               ),
             ),
@@ -231,7 +234,7 @@ class _ProModelImporterState extends ConsumerState<_ProModelImporter> {
           LinearProgressIndicator(
             value: _progress,
             color: RcColors.ball,
-            backgroundColor: RcColors.net,
+            backgroundColor: RcColors.rule,
           ),
           const SizedBox(height: 4),
           Text(
@@ -241,7 +244,7 @@ class _ProModelImporterState extends ConsumerState<_ProModelImporter> {
         ],
         if (_error != null) ...[
           const SizedBox(height: 4),
-          Text(_error!, style: RcType.caption.copyWith(color: RcColors.clay)),
+          Text(_error!, style: RcType.caption.copyWith(color: RcColors.coral)),
         ],
         const SizedBox(height: 8),
         RcOutlineButton(

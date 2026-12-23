@@ -7,7 +7,6 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:drift/native.dart';
@@ -32,156 +31,20 @@ import 'package:rallycoach/features/live_session/camera_setup_screen.dart';
 import 'package:rallycoach/features/live_session/live_view.dart';
 import 'package:rallycoach/shared/widgets/skeleton_overlay.dart';
 
-const _source = Size(1280, 720);
+const _source = Size(720, 1280);
 final _outDir = Platform.environment['RC_SCREENS'];
 
-List<PoseFrame> _swing() {
-  final root =
-      jsonDecode(File('test/fixtures/engine_vectors.json').readAsStringSync())
-          as Map<String, dynamic>;
-  final c = (root['pipeline'] as List).cast<Map<String, dynamic>>().firstWhere(
-    (v) => v['name'] == 'forehand_side_q1.0_s11',
-  );
-  return [
-    for (final f in c['input_frames'] as List)
-      PoseFrame(
-        timestampMs: f['t'] as int,
-        keypoints: [
-          for (final p in f['kp'] as List)
-            [for (final v in p as List) (v as num).toDouble()],
-        ],
-      ),
-  ];
-}
+/// Generated photos as the camera picture, with the poses the bundled model
+/// found in them (test/fixtures/camera_*, made with python_lab/vision).
+final _pictures = {
+  for (final n in const ['leap', 'sunset'])
+    n: MemoryImage(File('test/fixtures/camera_$n.jpg').readAsBytesSync()),
+};
+final _poses =
+    jsonDecode(File('test/fixtures/camera_poses.json').readAsStringSync())
+        as Map<String, dynamic>;
 
-/// Stand-in for the camera picture: a drawn court and player, so the tests
-/// need no photo of a real person.
-class _Court extends CustomPainter {
-  _Court(this.frame);
-
-  final PoseFrame frame;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / _source.width, size.height / _source.height);
-    canvas.drawRect(
-      const Rect.fromLTWH(0, 0, 1280, 720),
-      Paint()..color = const Color(0xFF5E8F6B),
-    );
-    canvas.drawRect(
-      const Rect.fromLTWH(0, 0, 1280, 300),
-      Paint()..color = const Color(0xFF244437),
-    );
-    final court = Path()
-      ..moveTo(-200, 720)
-      ..lineTo(250, 380)
-      ..lineTo(1030, 380)
-      ..lineTo(1480, 720)
-      ..close();
-    canvas.drawPath(court, Paint()..color = const Color(0xFF2F6F9F));
-    final line = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 5;
-    canvas.drawPath(court, line);
-    canvas.drawLine(const Offset(640, 380), const Offset(640, 470), line);
-    canvas.drawLine(const Offset(130, 470), const Offset(1150, 470), line);
-    canvas.drawRect(
-      const Rect.fromLTWH(150, 262, 980, 7),
-      Paint()..color = Colors.white,
-    );
-
-    Offset p(int i) => Offset(frame.keypoints[i][0], frame.keypoints[i][1]);
-    final torso = (p(Kp.leftShoulder) - p(Kp.leftHip)).distance;
-    void limb(int a, int b, double w, Color c) => canvas.drawLine(
-      p(a),
-      p(b),
-      Paint()
-        ..color = c
-        ..strokeWidth = torso * w
-        ..strokeCap = StrokeCap.round,
-    );
-    const skin = Color(0xFFB57B56), shirt = Color(0xFFF2F4EF);
-    const shorts = Color(0xFF1B2D44);
-    for (final (a, b, c) in [
-      (Kp.leftHip, Kp.leftKnee, Kp.leftAnkle),
-      (Kp.rightHip, Kp.rightKnee, Kp.rightAnkle),
-    ]) {
-      limb(b, c, .2, skin);
-      limb(a, b, .3, skin);
-      canvas.drawLine(
-        p(a),
-        Offset.lerp(p(a), p(b), .55)!,
-        Paint()
-          ..color = shorts
-          ..strokeWidth = torso * .36
-          ..strokeCap = StrokeCap.round,
-      );
-    }
-    limb(Kp.leftShoulder, Kp.leftElbow, .17, skin);
-    limb(Kp.leftElbow, Kp.leftWrist, .14, skin);
-    canvas.drawPath(
-      Path()..addPolygon([
-        p(Kp.leftShoulder),
-        p(Kp.rightShoulder),
-        p(Kp.rightHip),
-        p(Kp.leftHip),
-      ], true),
-      Paint()
-        ..color = shirt
-        ..strokeWidth = torso * .34
-        ..strokeJoin = StrokeJoin.round
-        ..style = PaintingStyle.stroke,
-    );
-    canvas.drawPath(
-      Path()..addPolygon([
-        p(Kp.leftShoulder),
-        p(Kp.rightShoulder),
-        p(Kp.rightHip),
-        p(Kp.leftHip),
-      ], true),
-      Paint()..color = shirt,
-    );
-    limb(Kp.rightShoulder, Kp.rightElbow, .18, shirt);
-    limb(Kp.rightElbow, Kp.rightWrist, .14, skin);
-    canvas.drawCircle(
-      Offset.lerp(p(Kp.leftEar), p(Kp.rightEar), .5)!,
-      torso * .23,
-      Paint()..color = skin,
-    );
-    // Racquet along the forearm, only for the picture.
-    final hand = p(Kp.rightWrist);
-    final d = hand - p(Kp.rightElbow);
-    final u = d / math.max(d.distance, 1);
-    canvas.drawLine(
-      hand,
-      hand + u * torso * .7,
-      Paint()
-        ..color = const Color(0xFF1A1A1A)
-        ..strokeWidth = 7,
-    );
-    canvas.save();
-    canvas.translate((hand + u * torso * 1.0).dx, (hand + u * torso * 1.0).dy);
-    canvas.rotate(u.direction);
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset.zero,
-        width: torso * .62,
-        height: torso * .48,
-      ),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 7
-        ..color = const Color(0xFF1A1A1A),
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_Court old) => false;
-}
-
-Widget _camera(List<PoseFrame> swing, int at) => FittedBox(
+Widget _camera(String picture) => FittedBox(
   fit: BoxFit.cover,
   clipBehavior: Clip.hardEdge,
   child: SizedBox.fromSize(
@@ -189,18 +52,17 @@ Widget _camera(List<PoseFrame> swing, int at) => FittedBox(
     child: Stack(
       fit: StackFit.expand,
       children: [
-        CustomPaint(painter: _Court(swing[at])),
+        Image(image: _pictures[picture]!, fit: BoxFit.cover),
         SkeletonOverlay(
-          frame: swing[at],
+          frame: PoseFrame(
+            timestampMs: 0,
+            keypoints: [
+              for (final p in _poses[picture] as List)
+                [for (final v in p as List) (v as num).toDouble()],
+            ],
+          ),
           sourceWidth: _source.width.round(),
           sourceHeight: _source.height.round(),
-          trail: [
-            for (final f in swing.sublist(math.max(0, at - 14), at + 1))
-              Offset(
-                f.keypoints[Kp.rightWrist][0],
-                f.keypoints[Kp.rightWrist][1],
-              ),
-          ],
         ),
       ],
     ),
@@ -299,17 +161,17 @@ Future<int> _seed(AppDatabase db) async {
 
 void main() {
   late AppDatabase db;
-  late List<PoseFrame> swing;
 
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    swing = _swing();
     Future<ByteData> bytes(String path) async =>
         ByteData.sublistView(File(path).readAsBytesSync());
     for (final (family, path) in [
-      ('Archivo Black', 'assets/fonts/ArchivoBlack-Regular.ttf'),
-      ('Inter', 'assets/fonts/Inter-Variable.ttf'),
-      ('JetBrains Mono', 'assets/fonts/JetBrainsMono-Variable.ttf'),
+      ('Sofia Sans', 'assets/fonts/SofiaSans-Variable.ttf'),
+      (
+        'Sofia Sans Extra Condensed',
+        'assets/fonts/SofiaSansExtraCondensed-Variable.ttf',
+      ),
     ]) {
       await (FontLoader(family)..addFont(bytes(path))).load();
     }
@@ -340,22 +202,16 @@ void main() {
 
   /// Runs [body] on a small phone with large text, then on a common one,
   /// which is the one that gets saved.
-  void onPhones(
-    String name,
-    bool landscape,
-    Future<void> Function(WidgetTester tester) body,
-  ) {
+  void onPhones(String name, Future<void> Function(WidgetTester tester) body) {
     for (final (label, size, scale) in [
       ('small phone, large text', const Size(360, 640), 1.3),
       ('common phone', const Size(390, 844), 1.0),
     ]) {
       testWidgets('$name fits: $label', (tester) async {
         tester.view.devicePixelRatio = 1;
-        tester.view.physicalSize = landscape ? size.flipped : size;
-        if (!landscape) {
-          // Room for the status bar and camera.
-          tester.view.padding = const FakeViewPadding(top: 44);
-        }
+        tester.view.physicalSize = size;
+        // Room for the status bar and camera.
+        tester.view.padding = const FakeViewPadding(top: 44);
         tester.platformDispatcher.textScaleFactorTestValue = scale;
         addTearDown(tester.view.reset);
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -373,7 +229,7 @@ void main() {
     String Function(int sessionId) path, {
     bool seeded = true,
   }) {
-    onPhones(name, false, (tester) async {
+    onPhones(name, (tester) async {
       final id = seeded ? await _seed(db) : 0;
       final router = buildRouter(showOnboarding: false);
       await tester.pumpWidget(
@@ -402,17 +258,15 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      if (path(id) != '/home') {
-        router.go(path(id));
-        // Assets load in real time, which a pumped clock never reaches.
-        for (var i = 0; i < 25; i++) {
-          await tester.pump(const Duration(milliseconds: 100));
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 8)),
-          );
-        }
-        await tester.pumpAndSettle();
+      if (path(id) != '/home') router.go(path(id));
+      // Assets load in real time, which a pumped clock never reaches.
+      for (var i = 0; i < 25; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 8)),
+        );
       }
+      await tester.pumpAndSettle();
     });
   }
 
@@ -426,7 +280,7 @@ void main() {
   app('welcome', (_) => '/onboarding', seeded: false);
 
   void screen(String name, Widget Function() child) =>
-      onPhones(name, true, (tester) async {
+      onPhones(name, (tester) async {
         await tester.pumpWidget(
           RepaintBoundary(
             key: boundary,
@@ -437,6 +291,12 @@ void main() {
             ),
           ),
         );
+        await tester.runAsync(
+          () => Future.wait([
+            for (final p in _pictures.values)
+              precacheImage(p, boundary.currentContext!),
+          ]),
+        );
         await tester.pump();
       });
 
@@ -444,7 +304,7 @@ void main() {
     shots: 17,
     lastScore: 68,
     avgScore: 71,
-    focusMetricId: 'shoulder_turn',
+    focusMetricId: 'contact_height',
   );
   Widget live(
     String text,
@@ -452,17 +312,21 @@ void main() {
     LiveStats stats = stats,
     bool paused = false,
   }) => LiveView(
-    title: 'Forehand',
+    title: 'Serve',
     elapsed: const Duration(minutes: 6, seconds: 42),
     stats: stats,
     paused: paused,
     caption: CaptionEvent(text: text, kind: kind, at: DateTime(2026)),
-    camera: _camera(swing, 58),
+    camera: _camera('leap'),
     onPauseToggle: () {},
     onBookmark: () {},
     onEnd: () {},
   );
-  screen('live_fix', () => live('Turn earlier', CoachUtteranceKind.cue));
+  screen('live_fix', () => live('Reach up', CoachUtteranceKind.cue));
+  screen(
+    'live_fix_long',
+    () => live('Hit it out in front', CoachUtteranceKind.cue),
+  );
   screen(
     'live_praise',
     () => live(
@@ -479,20 +343,19 @@ void main() {
   screen(
     'live_pause_talk',
     () => live(
-      '1 of your last 5 were right. Start the turn the instant the ball '
-      "leaves the opponent's strings, not when it bounces. Turn the "
-      'shoulders as one unit until your chin is near your lead shoulder.',
+      '1 of your last 5 were right. Reach up and contact at the highest '
+      'comfortable point; drive up from the legs.',
       CoachUtteranceKind.explanation,
     ),
   );
   screen(
     'live_paused',
-    () => live('Turn earlier', CoachUtteranceKind.cue, paused: true),
+    () => live('Reach up', CoachUtteranceKind.cue, paused: true),
   );
 
   CameraSetupView camera({required bool locked, ViewBucket? view}) =>
       CameraSetupView(
-        camera: _camera(swing, 10),
+        camera: _camera('sunset'),
         locked: locked,
         view: view,
         onClose: () {},

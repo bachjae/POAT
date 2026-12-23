@@ -12,38 +12,55 @@ class AppShell extends StatelessWidget {
   final StatefulNavigationShell shell;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: shell,
-    bottomNavigationBar: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Divider(),
-        NavigationBar(
+  Widget build(BuildContext context) {
+    // Home is on court; the other tabs are on paper.
+    final onCourt = shell.currentIndex == 0;
+    final on = onCourt ? RcColors.paper : RcColors.court;
+    final off = onCourt ? RcColors.haze : RcColors.inkDim;
+    return Scaffold(
+      body: shell,
+      bottomNavigationBar: NavigationBarTheme(
+        data: NavigationBarThemeData(
+          iconTheme: WidgetStateProperty.resolveWith(
+            (states) => IconThemeData(
+              size: 28,
+              color: states.contains(WidgetState.selected) ? on : off,
+            ),
+          ),
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (states) => RcType.caption.copyWith(
+              color: states.contains(WidgetState.selected) ? on : off,
+              fontWeight: states.contains(WidgetState.selected)
+                  ? FontWeight.w700
+                  : FontWeight.w500,
+            ),
+          ),
+        ),
+        child: NavigationBar(
           selectedIndex: shell.currentIndex,
           onDestinationSelected: (i) =>
               shell.goBranch(i, initialLocation: i == shell.currentIndex),
-          backgroundColor: RcColors.court,
-          indicatorColor: RcColors.courtRaised,
-          height: 64,
+          backgroundColor: onCourt ? RcColors.court : RcColors.paper,
+          elevation: 0,
+          indicatorColor: Colors.transparent,
+          height: 68,
           destinations: const [
             NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home, color: RcColors.ballText),
+              icon: Icon(Icons.sports_tennis),
               label: 'Home',
             ),
             NavigationDestination(
               icon: Icon(Icons.show_chart),
-              selectedIcon: Icon(Icons.show_chart, color: RcColors.ballText),
               label: 'Progress',
             ),
             NavigationDestination(
               icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person, color: RcColors.ballText),
+              selectedIcon: Icon(Icons.person),
               label: 'Profile',
             ),
           ],
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }

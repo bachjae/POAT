@@ -1,10 +1,9 @@
-/// Camera setup (DESIGN 2.3, landscape): prop the phone, get locked, BEGIN.
+/// Camera setup (DESIGN 2.3): prop the phone, get locked, BEGIN.
 library;
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -35,10 +34,6 @@ class _CameraSetupScreenState extends ConsumerState<CameraSetupScreen> {
   @override
   void initState() {
     super.initState();
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
     WakelockPlus.enable();
     _start();
   }
@@ -79,7 +74,6 @@ class _CameraSetupScreenState extends ConsumerState<CameraSetupScreen> {
   void dispose() {
     _visSub?.cancel();
     _frameSub?.cancel();
-    SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     super.dispose();
   }
 
@@ -95,9 +89,6 @@ class _CameraSetupScreenState extends ConsumerState<CameraSetupScreen> {
   }
 
   Future<void> _close() async {
-    // Reset orientation BEFORE popping so the previous screen never
-    // briefly renders in landscape (causes RenderFlex overflow).
-    await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     await ref.read(activeSessionProvider.notifier).stop();
     await WakelockPlus.disable();
     if (mounted) context.pop();
@@ -159,8 +150,8 @@ class CameraSetupView extends StatelessWidget {
     if (!locked) {
       return (
         'Step into view',
-        'Prop the phone side-on to you, hip height, 4–6 m away. '
-            'Keep your whole body in the frame.',
+        'Stand the phone upright, side-on to you, hip height, '
+            '4–6 m away. Keep your whole body in the frame.',
       );
     }
     return switch (view) {
@@ -180,7 +171,7 @@ class CameraSetupView extends StatelessWidget {
   Widget build(BuildContext context) {
     final (title, help) = _status;
     return Scaffold(
-      backgroundColor: RcColors.line,
+      backgroundColor: RcColors.ink,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -189,11 +180,11 @@ class CameraSetupView extends StatelessWidget {
             Center(
               child: Text(
                 error ?? 'Starting camera…',
-                style: RcType.body.copyWith(color: RcColors.court),
+                style: RcType.body.copyWith(color: RcColors.paper),
                 textAlign: TextAlign.center,
               ),
             ),
-          // Frame edge: ball green once the player is tracked, so the state
+          // Frame edge: ball yellow once the player is tracked, so the state
           // is visible while walking onto the court.
           IgnorePointer(
             child: DecoratedBox(
@@ -201,7 +192,7 @@ class CameraSetupView extends StatelessWidget {
                 border: Border.all(
                   color: locked
                       ? RcColors.ball
-                      : RcColors.court.withValues(alpha: 0.25),
+                      : RcColors.paper.withValues(alpha: 0.25),
                   width: locked ? 8 : 2,
                 ),
               ),
@@ -235,47 +226,29 @@ class CameraSetupView extends StatelessWidget {
               if (error == null)
                 DecoratedBox(
                   decoration: BoxDecoration(
-                    color: RcColors.line.withValues(alpha: 0.88),
+                    color: RcColors.court.withValues(alpha: .93),
                     borderRadius: RcDims.panelCorners,
                   ),
                   child: SafeArea(
                     top: false,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(28, 16, 28, 20),
-                      child: Row(
+                      padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  title,
-                                  style: RcType.display.copyWith(
-                                    fontSize: 40,
-                                    color: locked
-                                        ? RcColors.ball
-                                        : RcColors.court,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  help,
-                                  style: RcType.body.copyWith(
-                                    color: RcColors.court,
-                                  ),
-                                ),
-                              ],
+                          Text(
+                            title,
+                            style: RcType.display.copyWith(
+                              color: locked ? RcColors.ball : RcColors.paper,
                             ),
                           ),
-                          const SizedBox(width: 24),
-                          SizedBox(
-                            width: 180,
-                            child: RcPrimaryButton(
-                              label: 'Begin',
-                              onPressed: onBegin,
-                            ),
+                          const SizedBox(height: 8),
+                          Text(
+                            help,
+                            style: RcType.body.copyWith(color: RcColors.paper),
                           ),
+                          const SizedBox(height: 20),
+                          RcPrimaryButton(label: 'Begin', onPressed: onBegin),
                         ],
                       ),
                     ),
@@ -304,8 +277,8 @@ class _RoundButton extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     tooltip: label,
     style: IconButton.styleFrom(
-      backgroundColor: RcColors.line.withValues(alpha: 0.72),
-      foregroundColor: RcColors.court,
+      backgroundColor: RcColors.ink.withValues(alpha: 0.72),
+      foregroundColor: RcColors.paper,
       minimumSize: const Size(52, 52),
     ),
     icon: Icon(icon),
