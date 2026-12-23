@@ -32,8 +32,9 @@ docs/TENNIS_COACHING_KNOWLEDGE.md and assets/reference/coaching_knowledge.json):
        proximal-to-distal sequencing, groundstroke power.
   [S4] One- vs two-handed backhand kinematics (PMC3588639) - contact in front
        ~0.59 m (1H) vs ~0.40 m (2H); open vs closed kinetic chain.
-  [S5] Groundstroke X-factor / hip-shoulder separation ~25-30 deg (1H BH ~30,
-       2H BH ~20). [S6] The Effects of Knee Flexion on Serve Performance
+  [S5] Landlinger et al. 2010, JSSM (PMC3761808) - forehand shoulders ~27 deg
+       past the hips in ATP-ranked men, ~33 deg in strong juniors.
+  [S6] The Effects of Knee Flexion on Serve Performance
        (PMC8398391) - deeper bend -> more vertical drive and serve speed.
 Each stroke block below is annotated with the [S#] it draws on.
 

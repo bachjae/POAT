@@ -29,6 +29,15 @@ jobs:
       - name: Get dependencies
         run: flutter pub get
 
+      - name: Check engine reference
+        run: cd python_lab && python3 validate_engine.py
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Test
+        run: flutter test
+
       - name: Build APK
         run: flutter build apk --release
 

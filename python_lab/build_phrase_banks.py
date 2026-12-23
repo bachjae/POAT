@@ -16,7 +16,7 @@ OUT_DIR = os.path.join(os.path.dirname(__file__), "..", "assets", "phrases")
 # praise and in their system lines.
 STEMS = {
     ("shoulder_turn", "low"): [
-        "Earlier turn", "Turn the shoulders", "Show your back", "Bigger turn"],
+        "Turn earlier", "Turn the shoulders", "Show your back", "Bigger turn"],
     ("shoulder_turn", "high"): [
         "Shorter turn", "Compact takeback", "Smaller backswing", "Turn less"],
     # knee_flexion is the interior angle: LOW = knees very bent, HIGH = legs

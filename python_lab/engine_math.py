@@ -176,7 +176,7 @@ def body_turn(frames, a, i, left=L_SHOULDER, right=R_SHOULDER,
 #
 # The camera's racquet detector gives `[handle, throat, tip]` at contact when it
 # can see the racquet. Racquet metrics are scored ONLY from that reading: on 151
-# labelled tennis photos the detector's shaft direction was within ~4 degrees,
+# labelled tennis photos the detector's shaft direction was within ~3 degrees,
 # while assuming the racquet continues the forearm was ~40 degrees out.
 # `racquet_pose` (that forearm assumption) is kept for judging whether a motion
 # was a swing at all. The torso is 1.0 (~0.5 m) and a racquet is ~0.685 m.

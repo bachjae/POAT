@@ -5,37 +5,31 @@ spoken coaching as you hit — like having a pro on the fence. **Everything
 runs on the phone.** No wifi, no cloud, no account, no subscription. The
 Android build ships **without the INTERNET permission** as proof.
 
-## How it works — a 3-tier on-device brain
+## How it works
 
 | Tier | Tech | Role |
 |---|---|---|
-| Live | MoveNet Thunder/Lightning (TFLite) + rule-based biomechanics engine (Dart) | Per-frame pose, shot detection, instant deterministic cues (<2.5s, always available — "Lite mode") |
-| Shot | **Gemma 4 E2B** (`.litertlm`, bundled in the APK) via flutter_gemma/LiteRT-LM | Contextual spoken cue per shot, racing a 4s deadline against the rule cue |
+| Live | MoveNet Thunder/Lightning (TFLite) + rule-based biomechanics engine (Dart) | Per-frame pose, shot detection, and a 2–4 word cue straight after every shot |
+| Pause | Coaching knowledge base (`assets/reference/coaching_knowledge.json`), or **Gemma 4 E2B** when bundled | When you stop for ~6 s, one longer explanation of the fault you keep repeating |
 | Session | Same Gemma model — or the deterministic Lite coach when the model is absent | Natural-language summary headline, encouragement, post-session "Ask your coach" chat (Lite mode answers from the stored session facts via `lib/core/brain/lite_coach.dart`) |
 
-The camera path rotates each frame upright (sensor orientation vs device
-orientation), letterboxes it so the player is never stretched, and
-One-Euro-smooths the keypoints (`lib/core/pose/pose_smoother.dart`) before
-the engine sees them. Live shot-detection windows are specified in
-milliseconds and adapt to the measured frame rate, so thermal fps drops
-don't silently change detection behavior.
+The camera path rotates each frame upright, then **crops it around the player**
+(`lib/core/pose/player_tracker.dart`) so someone at the baseline still fills
+MoveNet's small input. Keypoints are One-Euro-smoothed
+(`lib/core/pose/pose_smoother.dart`) before the engine sees them. Detection
+windows are in milliseconds, so a drop in frame rate doesn't change behavior.
 
-### Two trackers: body **and** racquet
+### Finding the racquet
 
-On top of the 17-point body pose, a second tracker follows the **racquet**
-(`lib/core/engine/racquet.dart`). MoveNet has no racquet keypoints, so the
-racquet is modelled as a rigid **forearm extension** — a handle→throat→tip
-skeleton continuing the elbow→wrist line — and **drawn live over the player**.
-It feeds the brain the **racquet angle** at contact (swinging on the line of
-the shot, or lagging/flailing), the **racquet reach** on serves, and a
-**`racquet_confidence`** (0–1: racquet-head sweep + arm extension) so the coach
-**hedges or stays quiet instead of mistaking a stray empty-hand wave for a
-real shot**. It reads the racquet-arm line and gross orientation, *not* the
-grip or open/closed face twist (still verbal-only — not pose-sensible). The
-data contract (`racquetPose(..., detected:)`) already accepts measured racquet
-keypoints, so bundling an optical racquet model later
-(`tool/fetch_models.sh --racquet`) upgrades every racquet metric in place and
-makes the confidence an authoritative presence gate. See
+MoveNet has no racquet keypoints, so a second small model (EfficientDet-Lite0,
+4.6 MB) looks for the racquet around contact, on close-ups of the racquet hand
+(`lib/core/pose/racquet_runner.dart`). It gives the racquet angle at contact and
+the reach on serves. If it doesn't find a racquet, the coach says nothing about
+it. It can't see the grip or whether the face is open or closed.
+
+On 151 labelled tennis photos (`python_lab/vision/coco_eval.py`), the player crop
+raised correctly placed elbows and wrists from 39% to 88%, and the racquet
+direction is about 3° out instead of 40° with the old forearm guess. See
 [`docs/TENNIS_COACHING_KNOWLEDGE.md`](docs/TENNIS_COACHING_KNOWLEDGE.md).
 
 ## Tracking, live analysis, and the post-session debrief
@@ -48,24 +42,23 @@ per-swing-phase scores, per-metric in-range rates split into session halves
 (improving / worsening / steady), a score timeline, a consistency index,
 clean-streak and best-shot markers, and the goal-metric outcome.
 
-Live, the HUD shows a last-12-shots sparkline, the coach's current focus
-metric, and a clean-streak counter; the coach speaks deterministic
-**milestones** on top of technique cues — new session best, clean-streak
-calls, and a check-in every ten shots with the running average and trend
-(all three personalities carry dedicated phrase-bank slots for these).
+Live, the screen shows one cue in letters you can read from the baseline, with
+the score beside it. It turns ball green when you get the thing you're working on
+right. `lib/core/coach/shot_coach.dart` keeps one focus at a time, rewords it if
+it isn't landing, and moves on once it is.
 
-The summary screen renders the insights (timeline, stroke breakdown,
-swing-phase bars with the weakest phase called out, consistency / streak /
-best-shot chips), and **"Ask your coach" is grounded in the same data**:
+The summary screen leads with the one thing to fix first and a drill for it, then
+what worked and how the session went, and **"Ask your coach" is grounded in the same data**:
 the Gemma chat receives the full insights JSON plus aggregates of the last
 5 sessions (the prompt's history slot), and the Lite coach answers
 stroke-, phase-, timeline-, consistency-, best-shot- and
 progress-versus-history questions from the stored numbers alone.
 
-Every LLM cue passes a **validator** (`lib/core/brain/cue_validator.dart`)
-before it is spoken: it must reference a metric that actually deviated,
-contain no numbers, stay short, and not repeat itself — otherwise the
-deterministic rule cue speaks instead. The LLM never invents scores.
+The cue after a shot is always deterministic: no language model sits between the
+shot and the cue. Gemma only words the longer explanation in a pause, and
+`lib/core/brain/cue_validator.dart` must accept it first: it has to be about a
+metric that deviated, contain no numbers and not repeat itself. Otherwise the
+knowledge base text is spoken. The LLM never invents scores.
 
 Camera frames flow camera → pose isolate → engine → discarded. **No video
 ever touches disk**; only session summaries persist (SQLite/drift).
@@ -78,15 +71,17 @@ lib/core/engine/    pose normalization, shot detection/classification,
                     — a 1:1 port of python_lab/engine_math.py
 lib/core/session/   live shot processor, orchestrator state machine,
                     summary generator, calibration
-lib/core/coach/     TTS queue (newest-wins, 1 cue/6s, swing mute,
-                    caption mirroring), 3 personality phrase banks
+lib/core/coach/     what to say after each shot, speech, 3 personality
+                    phrase banks
 lib/core/brain/     bundled-model manager, Gemma runner, prompt builder,
                     cue validator, grounded coach chat
 lib/core/camera/    camera stream → YUV/BGRA → MoveNet (device-only)
+lib/core/pose/      pose model, player crop, racquet detector
 lib/core/storage/   drift schema: sessions, shot_stats, stroke_trends
 lib/features/       screens (Fresh Court design: white + ball green)
 python_lab/         DEV-ONLY: reference math, synthetic swing fixtures,
-                    shared test vectors, phrase-bank builder
+                    shared test vectors, phrase-bank builder;
+                    vision/ checks the models on labelled photos
 assets/reference/   per-stroke/tier ideal ranges (literature-derived) +
                     coaching_knowledge.json (faults→causes→fixes→drills,
                     keyed to metric id; see docs/TENNIS_COACHING_KNOWLEDGE.md)
@@ -118,8 +113,8 @@ airplane forever.
 ## Tests
 
 ```bash
-flutter analyze                          # zero issues
-flutter test                             # 155 tests
+flutter analyze                          # no errors or warnings
+flutter test                             # 213 tests, includes every screen on two phone sizes
 (cd python_lab && python3 validate_engine.py)  # engine math validation
 ```
 
@@ -158,9 +153,9 @@ python3 build_phrase_banks.py
   validated on synthetic kinematic fixtures; the literature behind every
   range — plus a metric-by-metric fault/cause/fix/drill knowledge base — is
   documented in [`docs/TENNIS_COACHING_KNOWLEDGE.md`](docs/TENNIS_COACHING_KNOWLEDGE.md)
-  and the machine-readable `assets/reference/coaching_knowledge.json`. Tuning
-  against real labeled footage (the original M1 plan) is the next data
-  milestone.
+  and the machine-readable `assets/reference/coaching_knowledge.json`. No video
+  of professionals has been measured yet. Tuning against real labelled footage
+  is the next data milestone.
 - Forehand/backhand discrimination from a pure side view is geometrically
   ambiguous in 2D; the orientation classifier degrades gracefully
   ("limited angle — footwork cues only").

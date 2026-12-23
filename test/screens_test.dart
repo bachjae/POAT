@@ -268,7 +268,10 @@ Future<int> _seed(AppDatabase db) async {
     ],
   );
   await repo.insertGoal(
-      metricId: 'shoulder_turn', stroke: 'forehand', targetRate: .2);
+    metricId: 'shoulder_turn',
+    stroke: 'forehand',
+    targetRate: .2,
+  );
   await add(35, 'forehand', 58, 30);
   await add(28, 'forehand', 61, 36);
   await add(21, 'forehand', 60, 33);
@@ -381,11 +384,14 @@ void main() {
               databaseProvider.overrideWithValue(db),
               // No chat model in tests: the rule-based coach answers.
               llmRunnerProvider.overrideWith((ref) async => null),
-              brainStatusProvider
-                  .overrideWith((ref) async => BrainStatus.absent),
-              drillCatalogProvider.overrideWith((ref) async =>
-                  DrillCatalog.fromJsonString(
-                      File('assets/drills.json').readAsStringSync())),
+              brainStatusProvider.overrideWith(
+                (ref) async => BrainStatus.absent,
+              ),
+              drillCatalogProvider.overrideWith(
+                (ref) async => DrillCatalog.fromJsonString(
+                  File('assets/drills.json').readAsStringSync(),
+                ),
+              ),
             ],
             child: MaterialApp.router(
               debugShowCheckedModeBanner: false,
@@ -460,7 +466,7 @@ void main() {
   screen(
     'live_praise',
     () => live(
-      'Good turn',
+      "That's it",
       CoachUtteranceKind.praise,
       stats: const LiveStats(
         shots: 18,
@@ -473,8 +479,9 @@ void main() {
   screen(
     'live_pause_talk',
     () => live(
-      'Your shoulder turn is late. Turn as soon as you see which side the '
-      'ball is coming to.',
+      '1 of your last 5 were right. Start the turn the instant the ball '
+      "leaves the opponent's strings, not when it bounces. Turn the "
+      'shoulders as one unit until your chin is near your lead shoulder.',
       CoachUtteranceKind.explanation,
     ),
   );

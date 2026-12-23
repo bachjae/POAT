@@ -49,10 +49,10 @@ void main() {
   test('speaks a cue at once and mirrors it to captions', () async {
     final captions = <CaptionEvent>[];
     coach.captions.listen(captions.add);
-    coach.submit('Earlier turn', CoachUtteranceKind.cue);
+    coach.submit('Turn earlier', CoachUtteranceKind.cue);
     await settle();
-    expect(engine.spoken, ['Earlier turn']);
-    expect(captions.single.text, 'Earlier turn');
+    expect(engine.spoken, ['Turn earlier']);
+    expect(captions.single.text, 'Turn earlier');
     expect(captions.single.kind, CoachUtteranceKind.cue);
   });
 

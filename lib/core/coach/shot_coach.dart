@@ -74,7 +74,7 @@ class ShotCoach {
   static const double _minArmConfidence = 0.3;
 
   /// Measured, but too rough from one camera to correct someone on live.
-  static const _notLive = {'hip_shoulder_sep', 'racquet_drop'};
+  static const _notLive = {'hip_shoulder_sep'};
 
   final Map<Stroke, ShotFocus> _focus = {};
   final Set<String> _parked = {};

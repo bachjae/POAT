@@ -2,9 +2,8 @@
 ///
 /// The production implementation is `RacquetRunner` (EfficientDet-Lite0 on
 /// the racquet-hand close-up). Points are in the same upright image space as
-/// the MoveNet [PoseFrame]; the shot processor normalizes them to torso units
-/// and hands them to `racquetPose(..., detected:)`. A null answer leaves the
-/// engine on its forearm estimate.
+/// the MoveNet [PoseFrame]; the shot processor normalizes them to torso units.
+/// A null answer means the racquet metrics are left out of that shot.
 library;
 
 /// A detected racquet for one camera frame.

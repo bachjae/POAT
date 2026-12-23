@@ -58,7 +58,6 @@ LEXICON = {
     "head": ["racquet_angle"],
     "vertical": ["racquet_angle"],
     "tip": ["racquet_height"],
-    "drop": ["racquet_drop"],
 }
 
 # Each case: LLM cue text, the shot's deviated metric ids, recently spoken

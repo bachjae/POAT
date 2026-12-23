@@ -28,7 +28,6 @@ const Map<String, String> metricLabels = {
   'recovery_steps': 'Recovery footwork',
   'racquet_angle': 'Racquet angle',
   'racquet_height': 'Racquet reach',
-  'racquet_drop': 'Racquet drop',
   'toss_height': 'Toss height',
   'wrist_divergence': 'Tossing arm',
 };
@@ -54,7 +53,6 @@ const Map<String, String> _improvementTitles = {
   'recovery_steps': 'Recovery footwork',
   'racquet_angle': 'Racquet angle at contact',
   'racquet_height': 'Racquet reach',
-  'racquet_drop': 'Racquet drop',
   'toss_height': 'Toss height',
   'wrist_divergence': 'Tossing arm',
 };
@@ -75,7 +73,6 @@ const Map<String, (String, String)> _directionWords = {
   'recovery_steps': ('short', 'overrun'),
   'racquet_angle': ('head too high', 'head dropped'),
   'racquet_height': ('low', 'overreaching'),
-  'racquet_drop': ('shallow', 'deep'),
   'toss_height': ('too low', 'too high'),
   'wrist_divergence': ('dropped early', 'out of sync'),
 };

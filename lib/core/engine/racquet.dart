@@ -1,7 +1,7 @@
 /// Racquet metrics (SPEC §5a).
 ///
 /// Scored only from a racquet the camera actually saw: on labelled tennis
-/// photos the detector's shaft direction was within ~4°, while assuming the
+/// photos the detector's shaft direction was within ~3°, while assuming the
 /// racquet continues the forearm was ~40° out. [racquetPose] (that forearm
 /// assumption) only helps judge whether a motion was a swing at all.
 ///

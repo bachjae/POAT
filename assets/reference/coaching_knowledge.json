@@ -14,9 +14,9 @@
     "wrist_divergence": "Tossing-wrist minus racket-wrist height at the toss peak, in torso units."
   },
   "sensing_notes": {
-    "measurable": "MoveNet returns 17 body keypoints. RallyCoach can therefore measure JOINT angles and POSITIONS: arm extension (elbow), leg bend (knee), trunk lean, shoulder/hip rotation and their separation, wrist position at contact and finish, swing/contact height, toss height, preparation timing, and footwork (split step, stance width, recovery). A second tracker models the RACQUET as a rigid extension of the forearm (handle->throat->tip), adding the racquet angle and reach through the swing (metrics racquet_angle, racquet_height, racquet_drop).",
-    "racquet_tracking": "The racquet has no MoveNet keypoints, so it is tracked as a rigid forearm extension: the frame leaves the hand at the wrist and continues ~1.35 torso lengths along the elbow->wrist line, giving a handle, throat and frame tip in the same units as the body. This is drawn live over the player and feeds racquet_angle (shaft angle from vertical at contact) and racquet_height (tip reach). It reads the racquet-ARM line and gross orientation - NOT the open/closed face twist or grip. A `racquet_confidence` (0-1) reports how sure the tracker is a racquet was actually swung (racquet-head sweep + arm extension); when it is low the coach hedges instead of confidently coaching a non-shot. Bundling an optical racquet detector later upgrades every racquet metric in place (measured handle/tip keypoints replace the estimate) and makes racquet_confidence an authoritative presence gate.",
-    "not_measurable": "Even with the racquet tracker, true WRIST ANGLE (flexion/extension, radial/ulnar deviation), GRIP type, racket-FACE angle (open/closed twist), ball spin, ball speed and net clearance CANNOT be sensed from a 2D body pose. The racquet estimate gives the racquet-arm LINE and orientation, not the face twist. Knowledge about grip and wrist/face action is delivered as spoken/text coaching only, never as a measured score. The closest measurable proxies for 'wrist' are wrist POSITION metrics: contact_in_front, contact_height and wrist_finish_height.",
+    "measurable": "MoveNet returns 17 body keypoints. RallyCoach can therefore measure JOINT angles and POSITIONS: arm extension (elbow), leg bend (knee), trunk lean, shoulder/hip rotation and their separation, wrist position at contact and finish, swing/contact height, toss height, preparation timing, and footwork (split step, stance width, recovery). A second model finds the RACQUET in the picture around contact, adding racquet_angle and racquet_height.",
+    "racquet_tracking": "After each swing a bundled object detector looks for the racquet in close-ups of the racquet hand from the frames around contact. When it finds one, the line from the hand through the frame gives racquet_angle (shaft against vertical) and racquet_height (tip reach). When it does not, both metrics are left out and nothing is said about the racquet: on labelled tennis photos the detector is within about 3 deg, while assuming the racquet continues the forearm is about 40 deg out. racquet_confidence (0-1) says how sure the app is that a racquet was swung.",
+    "not_measurable": "Even with the racquet detector, true WRIST ANGLE (flexion/extension, radial/ulnar deviation), GRIP type, racket-FACE angle (open/closed twist), ball spin, ball speed and net clearance CANNOT be sensed. The detector gives the direction of the racquet, not the face twist. Knowledge about grip and wrist/face action is delivered as spoken/text coaching only, never as a measured score. The closest measurable proxies for 'wrist' are wrist POSITION metrics: contact_in_front, contact_height and wrist_finish_height.",
     "view_gating": "Rotation-separation (hip_shoulder_sep) and contact-depth (contact_in_front) are only reliable from certain camera angles, so the engine view-gates them; racquet_angle is gated the same way for groundstrokes and volleys. From a flat side view forehand/backhand discrimination is geometrically ambiguous; the coach falls back to footwork-only cues."
   },
   "metrics": {
@@ -26,8 +26,7 @@
       "phases": ["preparation", "backswing"],
       "biomechanics": "The shoulder turn is the first big link in the kinetic chain after the legs. Coiling the trunk away from the net stretches the core and stores elastic energy that the body unwinds into the ball; without it players 'arm' the shot and lose both pace and consistency. Turning the shoulders also sets the racket back early, which is why a full turn and early preparation travel together.",
       "pro_benchmarks": [
-        {"context": "groundstroke preparation, chest roughly to the side fence", "value": "~90 deg of shoulder rotation", "source": "feeltennis_shoulder"},
-        {"context": "shoulder internal rotation contributes a large share of forehand racket speed", "value": "~35% of racket speed in advanced players", "source": "grokipedia_groundstroke"}
+        {"context": "groundstroke preparation, chest roughly to the side fence", "value": "~90 deg of shoulder rotation", "source": "feeltennis_shoulder"}
       ],
       "faults": {
         "low": {
@@ -139,9 +138,10 @@
       "view_required": ["front", "back"],
       "biomechanics": "The X-factor is the difference between how far the shoulders turn and how far the hips turn. Stretching the shoulders past the hips on the takeback pre-tensions the core; when the hips fire first on the way back to the ball, that stored stretch releases as 'effortless' racket speed. Too little separation = pushing the ball; too much, uncoordinated, breaks timing.",
       "pro_benchmarks": [
-        {"context": "groundstroke loading/cocking separation", "value": "~25-30 deg", "source": "grokipedia_groundstroke"},
-        {"context": "one-handed backhand backswing separation", "value": "~30 deg", "source": "grokipedia_groundstroke"},
-        {"context": "two-handed backhand backswing separation", "value": "~20 deg", "source": "grokipedia_groundstroke"}
+        {"context": "forehand, six ATP-ranked men", "value": "shoulders ~27 deg past the hips", "source": "landlinger_forehand"},
+        {"context": "forehand, seven high-performance juniors", "value": "shoulders ~33 deg past the hips", "source": "landlinger_forehand"},
+        {"context": "one-handed backhand at impact, ten coaches", "value": "9 +/- 7 deg still held", "source": "pmc_backhand_kinematics"},
+        {"context": "two-handed backhand at impact, ten coaches", "value": "-6 +/- 4 deg, shoulders already past the hips", "source": "pmc_backhand_kinematics"}
       ],
       "faults": {
         "low": {
@@ -417,10 +417,10 @@
       "phases": ["contact"],
       "view_required": ["side_left", "side_right", "diagonal_left", "diagonal_right"],
       "tracker": "racquet",
-      "biomechanics": "The racquet tracker reads the frame as a rigid extension of the forearm (handle at the hand, frame tip ~1.35 torso lengths beyond it along the elbow->wrist line). Its angle from vertical at contact tells whether the racquet is swinging on the line of the shot with the head leading, or lagging and flailing behind the hand. A racquet arriving on-line keeps the strings square through the ball; a lagging or flicking head turns the face over unpredictably and sprays direction - on groundstrokes control leaks before power does. On the serve the same measure wants the racquet vertical (tip up) at a fully reached contact.",
-      "sensing": "Estimated from the forearm when no optical racquet detector is bundled, so it reads the racquet-ARM line, NOT the open/closed FACE twist (which needs a real racquet detector and is not sensible from a 2D body pose). View-gated to side/diagonal for groundstrokes and volleys; on the serve the tip-up measure is read from any view. When a racquet detector is added, the same metric is computed from the measured frame and handle keypoints with no downstream change.",
+      "biomechanics": "The direction of the racquet against vertical when it meets the ball: 0 is head straight up, 90 is level, beyond 90 is head below the hand. On a groundstroke the racquet is close to level, so the strings meet the ball square. On a volley the head stays level or above the hand. On the serve the racquet points up at full reach.",
+      "sensing": "Read from the racquet found in the picture. Left out when no racquet is found. It says nothing about the open or closed face.",
       "pro_benchmarks": [
-        {"context": "groundstroke contact - racquet extending on the line of the shot", "value": "frame tip leading the hand, shaft roughly along the swing line", "source": "tennisinstruction_wiper"},
+        {"context": "groundstroke contact - racquet extending on the line of the shot", "value": "shaft close to level", "source": "tennisinstruction_wiper"},
         {"context": "serve contact - racquet vertical at full reach", "value": "tip up, contact at ~100-110 deg arm abduction", "source": "pmc_8stage_serve"}
       ],
       "faults": {
@@ -448,7 +448,7 @@
       "phases": ["contact"],
       "tracker": "racquet",
       "biomechanics": "The frame-tip height at contact on the serve and overhead is the racquet's reach. Striking with the racquet fully extended overhead maximises ball speed (the kinetic chain releases into a long lever) and the downward angle into the service box. Hitting below full stretch shortens the lever and flattens the trajectory into the net or long.",
-      "sensing": "Frame-tip height estimated from the forearm extension; complements contact_height (the WRIST height) by adding the racquet length to the reach. Detector-upgradable like racquet_angle.",
+      "sensing": "Tip height of the racquet found in the picture. Left out when no racquet is found. Complements contact_height, which is the wrist height.",
       "pro_benchmarks": [
         {"context": "serve contact geometry", "value": "contact near full stretch, ~100-110 deg arm abduction, racquet tip at the top of the reach", "source": "pmc_8stage_serve"}
       ],
@@ -468,36 +468,6 @@
           "fix": "Settle the contact to a height you can repeat on balance.",
           "feel": "Tall but balanced, not a maximum stretch every time.",
           "drills": ["toss_reach"]
-        }
-      }
-    },
-    "racquet_drop": {
-      "label": "Racquet drop (serve loading)",
-      "checks": ["racquet position"],
-      "phases": ["backswing"],
-      "tracker": "racquet",
-      "scored": false,
-      "biomechanics": "Behind the trophy the racquet head drops down the back (the 'back-scratch') before accelerating up to contact - the deeper, looser drop pre-stretches the shoulder and forearm for racquet-head speed. The tracker reports the frame-tip height at the racket-drop frame; a deep drop sits low behind the player.",
-      "sensing": "Tracked from the racquet estimate and surfaced for context, but NOT scored from pose alone - the back-scratch depth is foreshortened and unreliable in 2D, so it informs the coach without producing a deterministic cue. A racquet detector would make it scorable.",
-      "pro_benchmarks": [
-        {"context": "serve racket drop (8-stage model, acceleration stage)", "value": "deep, relaxed drop down the back before the drive up", "source": "pmc_8stage_serve"}
-      ],
-      "faults": {
-        "low": {
-          "name": "Shallow racket drop",
-          "looks_like": "Little or no back-scratch; the racquet starts up from a high, tight position.",
-          "causes": ["Tense arm in the trophy", "Rushing from the trophy to contact"],
-          "fix": "Let the racquet drop relaxed down the back before you drive up to the ball.",
-          "feel": "Loose arm - let the head fall, then explode up.",
-          "drills": ["serve_trophy"]
-        },
-        "high": {
-          "name": "Over-dropped / collapsed",
-          "looks_like": "The arm collapses so far that the timing up to contact is lost.",
-          "causes": ["Disconnected, late service motion"],
-          "fix": "Keep the drop relaxed but connected to the leg drive and the toss.",
-          "feel": "Drop and drive as one motion.",
-          "drills": ["serve_trophy"]
         }
       }
     }
@@ -560,7 +530,8 @@
     {"id": "pmc_elbow", "title": "Biomechanics of the elbow joint in tennis players and relation to pathology", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2465285/"},
     {"id": "pmc_backhand_kinematics", "title": "The Kinematics of Trunk and Upper Extremities in One-Handed and Two-Handed Backhand Stroke", "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3588639/"},
     {"id": "preprints_toss_zenith", "title": "The Role of Toss Zenith and Impact Height in the Relationship Between Shoulder Rotation Strength and Serve Speed", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12641958/"},
-    {"id": "grokipedia_groundstroke", "title": "Groundstroke biomechanics overview (kinetic chain, X-factor, separation angles)", "url": "https://grokipedia.com/page/Groundstroke"},
+    {"id": "landlinger_forehand", "title": "Key Factors and Timing Patterns in the Tennis Forehand of Different Skill Levels (Landlinger et al., 2010)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3761808/"},
+    {"id": "coco_eval", "title": "Detector check on 151 labelled tennis photos (COCO val2017)", "url": "python_lab/vision/coco_eval.py"},
     {"id": "comparative_forehand", "title": "A Comparative Study on Biomechanics of Men's Tennis Forehand (straight vs flexed arm)", "url": "https://www.2winpub.com/static/uploads/journalArticle/jyglts0202014.pdf"},
     {"id": "oncourtai_forehand", "title": "Tennis Forehand Analysis Metrics Explained (contact 30-40 cm in front)", "url": "https://www.oncourtai.co.uk/tennis-forehand-analysis"},
     {"id": "feeltennis_shoulder", "title": "The Importance Of Shoulder Rotation In Tennis Groundstrokes (Feel Tennis)", "url": "https://www.feeltennis.net/shoulder-rotation/"},

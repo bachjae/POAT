@@ -5,13 +5,8 @@
 #   Gemma 4 E2B (coach brain): Apache-2.0, ungated on HuggingFace, 2.58 GB —
 #     fetched only with --gemma, git-ignored, split into <2 GB APK-safe chunks.
 #     Builds WITHOUT the chunks still work: the app runs in Lite mode.
-#   Racquet detector (optional, --racquet): a single-instance racquet-keypoint
-#     TFLite model (handle/throat/tip). OPTIONAL: without it the app estimates
-#     the racquet from the forearm (lib/core/engine/racquet.dart). With it, the
-#     racquet metrics use measured keypoints and racquet_confidence becomes an
-#     authoritative presence gate. No public ungated model ships today, so this
-#     flag installs a model you supply (RACQUET_MODEL=/path or the slot below)
-#     and documents the asset slot rather than downloading one.
+#   Racquet detector (--racquet): EfficientDet-Lite0 int8, Apache-2.0, 4.6 MB.
+#     Committed to git; the flag downloads it again if the file is missing.
 #
 # Usage: tool/fetch_models.sh [--gemma] [--racquet]
 set -euo pipefail
@@ -51,27 +46,13 @@ for arg in "$@"; do
 done
 
 if [[ "$want_racquet" == true ]]; then
-  RACQUET_DEST="assets/models/racquet_keypoints.tflite"
+  # EfficientDet-Lite0 int8 (Apache-2.0). Only its "tennis racket" class is used.
+  RACQUET_DEST="assets/models/racquet_efficientdet_lite0.tflite"
   if [[ -f "$RACQUET_DEST" ]]; then
     echo "racquet detector already present at $RACQUET_DEST"
-  elif [[ -n "${RACQUET_MODEL:-}" && -f "${RACQUET_MODEL}" ]]; then
-    cp "${RACQUET_MODEL}" "$RACQUET_DEST"
-    echo "installed racquet detector from \$RACQUET_MODEL -> $RACQUET_DEST"
   else
-    cat <<'EOF'
-No bundled racquet-keypoint model is downloaded by this script (no public,
-ungated single-racquet-keypoint model ships today). To enable the optical
-racquet tracker:
-  1. Supply a TFLite model that outputs 3 racquet keypoints (handle, throat,
-     tip) in image space, then re-run:
-         RACQUET_MODEL=/path/to/your_model.tflite tool/fetch_models.sh --racquet
-     (it is copied to assets/models/racquet_keypoints.tflite).
-  2. Wire it into the pose isolate alongside MoveNet and pass the detected,
-     torso-normalized [handle, throat, tip] into racquetPose(..., detected:)
-     and a per-frame presence score into racquetConfidence(..., detectedPresence:).
-Until then the app estimates the racquet from the forearm — fully functional,
-just an estimate. See docs/TENNIS_COACHING_KNOWLEDGE.md (the racquet tracker).
-EOF
+    curl -fL "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/latest/efficientdet_lite0.tflite" \
+      -o "$RACQUET_DEST"
   fi
 fi
 
