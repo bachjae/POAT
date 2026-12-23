@@ -17,7 +17,8 @@ import '../../core/engine/reference_library.dart';
 import '../../shared/widgets/rc_widgets.dart';
 
 final _settingProvider = FutureProvider.family<String?, String>(
-    (ref, key) => ref.watch(repositoryProvider).getSetting(key));
+  (ref, key) => ref.watch(repositoryProvider).getSetting(key),
+);
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -30,16 +31,17 @@ class SettingsScreen extends ConsumerWidget {
     final frontCamera = ref.watch(_settingProvider('use_front_camera'));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('PROFILE')),
+      appBar: AppBar(title: const Text('Profile', style: RcType.title)),
       body: ListView(
         padding: const EdgeInsets.all(RcDims.screenPadding),
         children: [
-          const Text('COACH BRAIN', style: RcType.caption),
+          const Text('Chat model', style: RcType.heading),
           const SizedBox(height: 8),
           Row(
             children: [
               const Expanded(
-                  child: Text('Gemma 4 E2B (bundled)', style: RcType.body)),
+                child: Text('Gemma 4 E2B (bundled)', style: RcType.body),
+              ),
               brain.when(
                 loading: () => const SizedBox.shrink(),
                 error: (_, _) => const SizedBox.shrink(),
@@ -59,8 +61,7 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 4),
           const Text(
-            'The brain ships inside the app and runs entirely on this '
-            'phone.',
+            'Answers your questions after a session. Runs on this phone.',
             style: RcType.caption,
           ),
           const SizedBox(height: 12),
@@ -68,7 +69,7 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 20),
           const Hairline(),
           const SizedBox(height: 20),
-          const Text('COACHING', style: RcType.caption),
+          const Text('Coaching', style: RcType.heading),
           const SizedBox(height: 8),
           tier.when(
             loading: () => const SizedBox.shrink(),
@@ -99,9 +100,10 @@ class SettingsScreen extends ConsumerWidget {
               contentPadding: EdgeInsets.zero,
               title: const Text('Use selfie camera', style: RcType.body),
               subtitle: const Text(
-                  'Face the screen so you can watch what the app detects. '
-                  'You can also flip cameras on the setup screen.',
-                  style: RcType.caption),
+                'Face the screen so you can watch what the app detects. '
+                'You can also flip cameras on the setup screen.',
+                style: RcType.caption,
+              ),
               activeTrackColor: RcColors.ball,
               value: value == 'true',
               onChanged: (v) async {
@@ -115,30 +117,31 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 20),
           const Hairline(),
           const SizedBox(height: 20),
-          const Text('PRIVACY', style: RcType.caption),
+          const Text('Privacy', style: RcType.heading),
           const SizedBox(height: 8),
           const Text(
             'RallyCoach has no accounts, no analytics and no network '
-            'access — the Android build ships without the INTERNET '
-            'permission. Video frames are analyzed in memory and never '
-            'written to disk. Only your session summaries are stored, on '
-            'this device.',
+            'access. Video is analyzed as you play and never saved. Only '
+            'your session summaries are kept, on this phone.',
             style: RcType.body,
           ),
           const SizedBox(height: 12),
           RcOutlineButton(
             label: 'Export session data (CSV)',
             onPressed: () async {
-              final csv =
-                  await ref.read(repositoryProvider).exportSessionsCsv();
+              final csv = await ref
+                  .read(repositoryProvider)
+                  .exportSessionsCsv();
               if (csv.isEmpty) return;
               final dir = await getTemporaryDirectory();
               final file = File('${dir.path}/rallycoach_sessions.csv');
               await file.writeAsString(csv);
-              await SharePlus.instance.share(ShareParams(
-                files: [XFile(file.path, mimeType: 'text/csv')],
-                subject: 'RallyCoach session data',
-              ));
+              await SharePlus.instance.share(
+                ShareParams(
+                  files: [XFile(file.path, mimeType: 'text/csv')],
+                  subject: 'RallyCoach session data',
+                ),
+              );
             },
           ),
           const SizedBox(height: 20),
@@ -149,21 +152,27 @@ class SettingsScreen extends ConsumerWidget {
                 context: context,
                 builder: (context) => AlertDialog(
                   backgroundColor: RcColors.court,
-                  title: const Text('Delete everything?',
-                      style: RcType.heading),
+                  title: const Text(
+                    'Delete everything?',
+                    style: RcType.heading,
+                  ),
                   content: const Text(
-                      'All sessions, stats and settings will be wiped from '
-                      'this device. There is no cloud copy.',
-                      style: RcType.body),
+                    'All sessions, stats and settings will be wiped from '
+                    'this device. There is no cloud copy.',
+                    style: RcType.body,
+                  ),
                   actions: [
                     TextButton(
-                        onPressed: () => Navigator.pop(context, false),
-                        child: const Text('Keep my data')),
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Keep my data'),
+                    ),
                     TextButton(
-                        onPressed: () => Navigator.pop(context, true),
-                        child: Text('Delete',
-                            style: RcType.body
-                                .copyWith(color: RcColors.clay))),
+                      onPressed: () => Navigator.pop(context, true),
+                      child: Text(
+                        'Delete',
+                        style: RcType.body.copyWith(color: RcColors.clay),
+                      ),
+                    ),
                   ],
                 ),
               );
@@ -206,9 +215,11 @@ class _ProModelImporterState extends ConsumerState<_ProModelImporter> {
               data: (manager) => FutureBuilder<BrainStatus>(
                 future: manager.proStatus,
                 builder: (context, snap) => RcStatusChip(
-                  text: snap.data == BrainStatus.ready ? 'Ready' : 'Not installed',
+                  text: snap.data == BrainStatus.ready
+                      ? 'Ready'
+                      : 'Not installed',
                   dotColor: snap.data == BrainStatus.ready
-                      ? RcColors.ball
+                      ? RcColors.ballText
                       : RcColors.net,
                 ),
               ),
@@ -223,8 +234,10 @@ class _ProModelImporterState extends ConsumerState<_ProModelImporter> {
             backgroundColor: RcColors.net,
           ),
           const SizedBox(height: 4),
-          Text('Importing… ${(_progress! * 100).round()}%',
-              style: RcType.caption),
+          Text(
+            'Importing… ${(_progress! * 100).round()}%',
+            style: RcType.caption,
+          ),
         ],
         if (_error != null) ...[
           const SizedBox(height: 4),
@@ -250,8 +263,7 @@ class _ProModelImporterState extends ConsumerState<_ProModelImporter> {
                       return;
                     }
                     final source = File(result.files.single.path!);
-                    final manager =
-                        await ref.read(modelManagerProvider.future);
+                    final manager = await ref.read(modelManagerProvider.future);
                     await for (final p in manager.importProModel(source)) {
                       if (mounted) setState(() => _progress = p);
                     }
@@ -282,25 +294,26 @@ class _TierSelector extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Row(
-        children: [
-          const Expanded(child: Text('Skill level', style: RcType.body)),
-          DropdownButton<String>(
-            value: current,
-            hint: const Text('Auto', style: RcType.bodyDim),
-            underline: const SizedBox.shrink(),
-            style: RcType.body,
-            items: [
-              for (final t in ReferenceLibrary.tiers)
-                DropdownMenuItem(
-                    value: t,
-                    child: Text(t[0].toUpperCase() + t.substring(1))),
-            ],
-            onChanged: (v) async {
-              if (v == null) return;
-              await ref.read(repositoryProvider).setSetting('skill_tier', v);
-              ref.invalidate(_settingProvider('skill_tier'));
-            },
-          ),
+    children: [
+      const Expanded(child: Text('Skill level', style: RcType.body)),
+      DropdownButton<String>(
+        value: current,
+        hint: const Text('Auto', style: RcType.bodyDim),
+        underline: const SizedBox.shrink(),
+        style: RcType.body,
+        items: [
+          for (final t in ReferenceLibrary.tiers)
+            DropdownMenuItem(
+              value: t,
+              child: Text(t[0].toUpperCase() + t.substring(1)),
+            ),
         ],
-      );
+        onChanged: (v) async {
+          if (v == null) return;
+          await ref.read(repositoryProvider).setSetting('skill_tier', v);
+          ref.invalidate(_settingProvider('skill_tier'));
+        },
+      ),
+    ],
+  );
 }

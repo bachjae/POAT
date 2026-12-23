@@ -3,8 +3,8 @@
 /// Port of `python_lab/engine_math.py` — keep in lockstep.
 library;
 
+import 'body_turn.dart';
 import 'engine_types.dart';
-import 'normalizer.dart';
 import 'shot_detector.dart';
 
 /// Serve: racket-drop = lowest wrist point AFTER the trophy and before
@@ -34,54 +34,33 @@ int serveBackswingFrame(List<TimedKeypoints> frames, int start, int peak) {
   return bestI;
 }
 
-/// Mean shoulder-line angle over a centered window — damps keypoint jitter
-/// so prep-onset detection doesn't fire on noise.
-double _smoothedShoulderDeg(List<TimedKeypoints> frames, int i, {int half = 2}) {
-  final lo = i - half < 0 ? 0 : i - half;
-  final hi = i + half > frames.length - 1 ? frames.length - 1 : i + half;
-  var total = 0.0;
-  double? base;
-  var count = 0;
-  for (var j = lo; j <= hi; j++) {
-    final a = jointAngles(frames[j].keypoints).shoulderLineDeg;
-    base ??= a;
-    total += base + wrapDeg(a - base);
-    count++;
-  }
-  return total / count;
-}
+/// Below this the shoulders did not really turn, so "when did the turn
+/// start" has no answer.
+const double kMinTurnDeg = 20.0;
 
-/// Smoothed shoulder-line angular speed (deg/s) at frame [i].
-double trunkRotationSpeed(List<TimedKeypoints> frames, int i) {
-  if (i == 0) return 0.0;
-  final a = _smoothedShoulderDeg(frames, i - 1);
-  final b = _smoothedShoulderDeg(frames, i);
-  final dt = (frames[i].timestampMs - frames[i - 1].timestampMs) / 1000.0;
-  if (dt <= 0) return 0.0;
-  return wrapDeg(b - a).abs() / dt;
+/// Frame where the shoulders start turning towards the backswing: the last
+/// one still within a fifth of the final turn. Null without a clear turn.
+int? turnOnset(List<TimedKeypoints> frames, int start, int backswing) {
+  final total = bodyTurn(frames, start, backswing).abs();
+  if (total < kMinTurnDeg) return null;
+  for (var i = backswing; i > start; i--) {
+    if (bodyTurn(frames, start, i).abs() < 0.2 * total) return i;
+  }
+  return start;
 }
 
 /// Boundary events per SPEC §7.
 ShotPhases segmentPhases(
   List<TimedKeypoints> frames,
   ShotWindow shot,
-  Stroke stroke, {
-  double trunkSpeedThreshold = 90.0,
-}) {
+  Stroke stroke,
+) {
   final s = shot.start, p = shot.peak, e = shot.end;
   final bw = stroke == Stroke.serve
       ? serveBackswingFrame(frames, s, p)
       : backswingFrame(frames, s, p);
-  // Prep onset: two consecutive frames of sustained trunk rotation, so a
-  // single noisy frame can't trigger it.
-  var prep = bw;
-  for (var i = s; i < bw; i++) {
-    if (trunkRotationSpeed(frames, i) > trunkSpeedThreshold &&
-        trunkRotationSpeed(frames, i + 1) > trunkSpeedThreshold) {
-      prep = i;
-      break;
-    }
-  }
+  // Servers start side-on, so a serve has no turn to time.
+  final prep = stroke == Stroke.serve ? null : turnOnset(frames, s, bw);
   final speeds = wristSpeeds(frames);
   final peakSpeed = speeds[p];
   var followEnd = e;
@@ -118,6 +97,7 @@ ShotPhases segmentPhases(
   }
 
   return ShotPhases(
+    address: s,
     prep: prep,
     backswing: bw,
     contact: p,

@@ -1,13 +1,9 @@
-/// Racquet tracking — the second tracker (SPEC §5a).
+/// Racquet metrics (SPEC §5a).
 ///
-/// MoveNet has no racquet keypoints. A held racquet is, to first order, a
-/// rigid extension of the forearm: it leaves the hand at the wrist and
-/// continues along the elbow→wrist line. [racquetPose] returns a 3-point
-/// racquet skeleton (handle butt at the hand, throat, frame tip) in the same
-/// normalized torso units as the body — estimated from the forearm when no
-/// optical detector is present, or taken straight from a detector when one is.
-/// Everything downstream (metrics, scoring, cues) is identical either way, so
-/// bundling a racquet detector model later is a drop-in upgrade.
+/// Scored only from a racquet the camera actually saw: on labelled tennis
+/// photos the detector's shaft direction was within ~4°, while assuming the
+/// racquet continues the forearm was ~40° out. [racquetPose] (that forearm
+/// assumption) only helps judge whether a motion was a swing at all.
 ///
 /// 1:1 port of the racquet section of `python_lab/engine_math.py` — keep in
 /// lockstep; the shared vectors assert parity.
@@ -30,17 +26,9 @@ double _dist(List<double> a, List<double> b) {
   return math.sqrt(dx * dx + dy * dy);
 }
 
-/// 3-point racquet skeleton `[handle, throat, tip]` in normalized units.
-///
-/// [detected]: optional `[handle, throat, tip]` from an optical racquet
-/// detector (already normalized to torso units); when given it is returned
-/// as-is. Otherwise the racquet is estimated as a rigid forearm extension
+/// Forearm-extension guess at `[handle, throat, tip]` in normalized units
 /// (dominant = right wrist after handedness mirroring).
-List<List<double>> racquetPose(List<List<double>> nkp,
-    {List<List<double>>? detected}) {
-  if (detected != null) {
-    return [List.of(detected[0]), List.of(detected[1]), List.of(detected[2])];
-  }
+List<List<double>> racquetPose(List<List<double>> nkp) {
   final wrist = nkp[Kp.rightWrist];
   final elbow = nkp[Kp.rightElbow];
   final dx = wrist[0] - elbow[0], dy = wrist[1] - elbow[1];
@@ -73,26 +61,27 @@ double racquetAngleDeg(List<List<double>> pose) {
   return (math.atan2(sx, sy) * 180.0 / math.pi).abs();
 }
 
-/// Racquet metric values at a single normalized frame.
-({double angle, double height, double tipX}) racquetMetricsAt(
-    List<List<double>> nkp,
-    {List<List<double>>? detected}) {
-  final pose = racquetPose(nkp, detected: detected);
-  return (angle: racquetAngleDeg(pose), height: pose[2][1], tipX: pose[2][0]);
+/// A racquet pointing at the camera projects to a stub whose angle is noise.
+const double kMinVisibleShaft = 0.6;
+
+/// Copy of [measured] with contact metrics from a detected racquet.
+Map<String, Map<String, double>> withRacquet(
+    Map<String, Map<String, double>> measured, List<List<double>> racquet) {
+  return {
+    ...measured,
+    'contact': {
+      ...?measured['contact'],
+      if (_dist(racquet[0], racquet[2]) >= kMinVisibleShaft)
+        'racquet_angle': racquetAngleDeg(racquet),
+      'racquet_height': racquet[2][1],
+    },
+  };
 }
 
-/// How sure we are a racquet was actually swung (0..1).
-///
-/// [detectedPresence]: optional mean per-frame presence score from an optical
-/// detector over the swing window — authoritative when present. Without a
-/// detector we fall back to a pose-only plausibility: a genuine stroke sweeps
-/// the (estimated) racquet head through a long arc with an extending arm,
-/// whereas an empty-hand gesture keeps the hand near the body. This DOES NOT
-/// fully replace an object detector (it cannot see whether a racquet exists),
-/// but it lets the coach hedge instead of confidently mis-coaching a non-shot.
-double racquetConfidence(List<TimedKeypoints> frames, ShotWindow shot,
-    {double? detectedPresence}) {
-  if (detectedPresence != null) return detectedPresence.clamp(0.0, 1.0);
+/// How plausible it is, from the arm alone, that this was a racquet swing
+/// (0–1). A stroke sweeps the hand through a long arc with an extending arm;
+/// a gesture keeps the hand near the body.
+double racquetConfidence(List<TimedKeypoints> frames, ShotWindow shot) {
   final s = shot.start, e = shot.end, p = shot.peak;
   var tipPath = 0.0;
   var prev = racquetPose(frames[s].keypoints)[2];

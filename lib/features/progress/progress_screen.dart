@@ -8,14 +8,16 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme.dart';
+import '../../core/session/summary_generator.dart';
 import '../../core/storage/database.dart';
+import '../../shared/widgets/rc_widgets.dart';
 
 const _strokes = [
-  ('forehand', 'FH'),
-  ('backhand', 'BH'),
-  ('serve', 'SRV'),
-  ('volley', 'VLY'),
-  ('footwork', 'FW'),
+  ('forehand', 'Forehand'),
+  ('backhand', 'Backhand'),
+  ('serve', 'Serve'),
+  ('volley', 'Volley'),
+  ('footwork', 'Footwork'),
 ];
 
 class _StrokeFilter extends Notifier<String> {
@@ -25,23 +27,29 @@ class _StrokeFilter extends Notifier<String> {
   void set(String id) => state = id;
 }
 
-final _strokeFilterProvider =
-    NotifierProvider<_StrokeFilter, String>(_StrokeFilter.new);
+final _strokeFilterProvider = NotifierProvider<_StrokeFilter, String>(
+  _StrokeFilter.new,
+);
 
-final _trendProvider = FutureProvider.family<
-    List<({DateTime weekStart, double avgScore})>,
-    String>((ref, stroke) => ref.watch(repositoryProvider).trendFor(stroke));
+final _trendProvider =
+    FutureProvider.family<
+      List<({DateTime weekStart, double avgScore})>,
+      String
+    >((ref, stroke) => ref.watch(repositoryProvider).trendFor(stroke));
 
-final _metricTrendProvider = FutureProvider.family<
-    List<({String deviationId, double frequency})>,
-    String>((ref, stroke) =>
-    ref.watch(repositoryProvider).metricTrendFor(stroke));
+final _metricTrendProvider =
+    FutureProvider.family<
+      List<({String deviationId, double frequency})>,
+      String
+    >((ref, stroke) => ref.watch(repositoryProvider).metricTrendFor(stroke));
 
 final _activeGoalsProvider = FutureProvider<List<Goal>>(
-    (ref) => ref.watch(repositoryProvider).getActiveGoals());
+  (ref) => ref.watch(repositoryProvider).getActiveGoals(),
+);
 
 final _sessionsProvider = StreamProvider<List<Session>>(
-    (ref) => ref.watch(repositoryProvider).watchRecentSessions(limit: 50));
+  (ref) => ref.watch(repositoryProvider).watchRecentSessions(limit: 50),
+);
 
 class ProgressScreen extends ConsumerWidget {
   const ProgressScreen({super.key});
@@ -56,120 +64,104 @@ class ProgressScreen extends ConsumerWidget {
 
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(RcDims.screenPadding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        child: ListView(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          children: [
+            const Padding(
+              padding: _side,
+              child: Text('Progress', style: RcType.title),
+            ),
+            const SizedBox(height: 16),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: _side,
+              child: Row(
                 children: [
-                  const Text('PROGRESS', style: RcType.heading),
-                  const Spacer(),
-                  for (final (id, abbr) in _strokes.take(3))
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: _FilterChip(id: id, label: abbr),
+                  for (final (i, (id, label)) in _strokes.indexed) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    RcChip(
+                      label: label,
+                      selected: stroke == id,
+                      onTap: () =>
+                          ref.read(_strokeFilterProvider.notifier).set(id),
                     ),
-                  PopupMenuButton<String>(
-                    icon: const Icon(Icons.expand_more,
-                        color: RcColors.lineDim),
-                    onSelected: (id) =>
-                        ref.read(_strokeFilterProvider.notifier).set(id),
-                    itemBuilder: (context) => [
-                      for (final (id, abbr) in _strokes)
-                        PopupMenuItem(value: id, child: Text(abbr)),
-                    ],
-                  ),
+                  ],
                 ],
               ),
-              const SizedBox(height: 16),
-              SizedBox(
-                height: 180,
+            ),
+            const SizedBox(height: 24),
+            Padding(
+              padding: _side,
+              child: SizedBox(
+                height: 200,
                 child: trend.when(
                   loading: () => const SizedBox.shrink(),
                   error: (_, _) => const SizedBox.shrink(),
                   data: (points) => points.isEmpty
-                      ? const Center(
-                          child: Text('No $_emptyHint sessions yet.',
-                              style: RcType.bodyDim))
+                      ? Center(
+                          child: Text(
+                            'No $stroke sessions yet.',
+                            style: RcType.bodyDim,
+                          ),
+                        )
                       : _TrendChart(points: points),
                 ),
               ),
-              const SizedBox(height: 16),
-              const Divider(),
-              const SizedBox(height: 12),
-              const Text('METRIC TRENDS', style: RcType.caption),
-              const SizedBox(height: 8),
-              metricTrend.when(
-                loading: () => const SizedBox.shrink(),
-                error: (_, _) => const SizedBox.shrink(),
-                data: (items) => items.isEmpty
-                    ? const SizedBox.shrink()
-                    : _MetricTrendBars(items: items),
+            ),
+            if (metricTrend.value case final items? when items.isNotEmpty)
+              _Section(
+                title: 'Most common faults',
+                child: _MetricTrendBars(items: items),
               ),
-              const SizedBox(height: 16),
-              const Divider(),
-              const SizedBox(height: 12),
-              activeGoals.when(
-                loading: () => const SizedBox.shrink(),
-                error: (_, _) => const SizedBox.shrink(),
-                data: (goals) => goals.isEmpty
-                    ? const SizedBox.shrink()
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Divider(),
-                          const SizedBox(height: 12),
-                          const Text('GOALS', style: RcType.caption),
-                          const SizedBox(height: 8),
-                          _GoalsSection(goals: goals),
-                          const SizedBox(height: 12),
-                        ],
-                      ),
+            if (activeGoals.value case final goals? when goals.isNotEmpty)
+              _Section(
+                title: 'Goals',
+                child: _GoalsSection(goals: goals),
               ),
-              const Text('SESSIONS', style: RcType.caption),
-              const SizedBox(height: 4),
-              Expanded(
-                child: sessions.when(
-                  loading: () => const SizedBox.shrink(),
-                  error: (_, _) => const SizedBox.shrink(),
-                  data: (rows) => ListView.separated(
-                    itemCount: rows.length,
-                    separatorBuilder: (_, _) => const Divider(),
-                    itemBuilder: (context, i) => _SessionRow(row: rows[i]),
-                  ),
-                ),
+            _Section(
+              title: 'Sessions',
+              child: Column(
+                children: [
+                  if (sessions.value case final rows?)
+                    if (rows.isEmpty)
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Your sessions will show up here.',
+                          style: RcType.bodyDim,
+                        ),
+                      )
+                    else
+                      for (final (i, row) in rows.indexed) ...[
+                        if (i > 0) const Hairline(),
+                        _SessionRow(row: row),
+                      ],
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
-
-  static const _emptyHint = '';
 }
 
-class _FilterChip extends ConsumerWidget {
-  const _FilterChip({required this.id, required this.label});
+const _side = EdgeInsets.symmetric(horizontal: RcDims.screenPadding);
 
-  final String id;
-  final String label;
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.child});
+
+  final String title;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final selected = ref.watch(_strokeFilterProvider) == id;
-    return InkWell(
-      onTap: () => ref.read(_strokeFilterProvider.notifier).set(id),
-      child: Text(
-        label,
-        style: RcType.stat.copyWith(
-          fontSize: 14,
-          color: selected ? RcColors.ballText : RcColors.lineDim,
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: _side.copyWith(top: 28),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [RcSectionLabel(title), child],
+    ),
+  );
 }
 
 class _TrendChart extends StatelessWidget {
@@ -196,33 +188,49 @@ class _TrendChart extends StatelessWidget {
           ),
         ),
         titlesData: FlTitlesData(
-          topTitles:
-              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          rightTitles:
-              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          topTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
+          rightTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
           leftTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
               interval: 20,
               reservedSize: 36,
-              getTitlesWidget: (v, _) => Text('${v.round()}',
-                  style: RcType.stat.copyWith(
-                      fontSize: 11, color: RcColors.lineDim)),
+              getTitlesWidget: (v, _) => Text(
+                '${v.round()}',
+                style: RcType.stat.copyWith(
+                  fontSize: 12,
+                  color: RcColors.lineDim,
+                ),
+              ),
             ),
           ),
           bottomTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
-              interval: (points.length / 3).clamp(1, 10).toDouble(),
-              getTitlesWidget: (v, _) {
+              interval: 1,
+              getTitlesWidget: (v, meta) {
                 final i = v.round();
-                if (i < 0 || i >= points.length) {
+                // First, middle and last week: more would collide.
+                final last = points.length - 1;
+                if (i != 0 && i != last && (last < 4 || i != last ~/ 2)) {
                   return const SizedBox.shrink();
                 }
                 final d = points[i].weekStart;
-                return Text('${d.month}/${d.day}',
+                return SideTitleWidget(
+                  meta: meta,
+                  fitInside: SideTitleFitInsideData.fromTitleMeta(meta),
+                  child: Text(
+                    '${d.month}/${d.day}',
                     style: RcType.stat.copyWith(
-                        fontSize: 11, color: RcColors.lineDim));
+                      fontSize: 12,
+                      color: RcColors.lineDim,
+                    ),
+                  ),
+                );
               },
             ),
           ),
@@ -232,16 +240,17 @@ class _TrendChart extends StatelessWidget {
           LineChartBarData(
             spots: spots,
             isCurved: true,
-            color: RcColors.ball,
-            barWidth: 2.5,
+            color: RcColors.ballText,
+            barWidth: 3,
+            preventCurveOverShooting: true,
             dotData: FlDotData(
               show: true,
               checkToShowDot: (spot, bar) => spot.x == spots.last.x,
               getDotPainter: (spot, _, _, _) => FlDotCirclePainter(
-                radius: 4,
+                radius: 6,
                 color: RcColors.ball,
                 strokeColor: RcColors.ballText,
-                strokeWidth: 1,
+                strokeWidth: 3,
               ),
             ),
           ),
@@ -251,66 +260,25 @@ class _TrendChart extends StatelessWidget {
   }
 }
 
-/// Horizontal bar chart showing top deviation frequencies for the selected
-/// stroke. Bars are colored by severity:
-/// ≥ 0.4 → persistent weakness (clay), < 0.15 → rarely an issue (ball).
+/// How often each fault shows up in the chosen stroke.
 class _MetricTrendBars extends StatelessWidget {
   const _MetricTrendBars({required this.items});
 
   final List<({String deviationId, double frequency})> items;
 
-  Color _barColor(double freq) {
-    if (freq >= 0.4) return RcColors.clay;
-    if (freq <= 0.15) return RcColors.ball;
-    return RcColors.net;
-  }
-
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        for (final item in items.take(6))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 140,
-                  child: Text(
-                    item.deviationId.replaceAll('_', ' '),
-                    style: RcType.stat.copyWith(
-                        fontSize: 11, color: RcColors.lineDim),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: LinearProgressIndicator(
-                      value: item.frequency.clamp(0.0, 1.0),
-                      backgroundColor: RcColors.net.withValues(alpha: 0.3),
-                      color: _barColor(item.frequency),
-                      minHeight: 8,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 36,
-                  child: Text(
-                    '${(item.frequency * 100).round()}%',
-                    style: RcType.stat.copyWith(
-                        fontSize: 11, color: RcColors.lineDim),
-                    textAlign: TextAlign.end,
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (final item in items.take(5))
+        RcScoreBar(
+          label: metricLabel(item.deviationId),
+          value: item.frequency,
+          valueText: '${(item.frequency * 100).round()}%',
+          // Missed on 4 shots in 10 or more: a habit, not a one-off.
+          flagged: item.frequency >= 0.4,
+        ),
+    ],
+  );
 }
 
 class _GoalsSection extends ConsumerWidget {
@@ -337,9 +305,10 @@ class _GoalsSection extends ConsumerWidget {
 
 final _goalRateProvider =
     FutureProvider.family<double?, ({String metricId, String stroke})>(
-  (ref, key) =>
-      ref.watch(repositoryProvider).goalCurrentRate(key.metricId, key.stroke),
-);
+      (ref, key) => ref
+          .watch(repositoryProvider)
+          .goalCurrentRate(key.metricId, key.stroke),
+    );
 
 class _GoalRow extends ConsumerWidget {
   const _GoalRow({required this.goal, required this.onDeactivate});
@@ -350,14 +319,13 @@ class _GoalRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rate = ref.watch(
-        _goalRateProvider((metricId: goal.metricId, stroke: goal.stroke)));
+      _goalRateProvider((metricId: goal.metricId, stroke: goal.stroke)),
+    );
     final current = rate.value;
-    final label = goal.metricId.replaceAll('_', ' ');
-    final strokeLabel =
-        goal.stroke[0].toUpperCase() + goal.stroke.substring(1);
+    final label = metricLabel(goal.metricId);
+    final strokeLabel = goal.stroke[0].toUpperCase() + goal.stroke.substring(1);
     final targetPct = '${(goal.targetRate * 100).round()}%';
-    final currentPct =
-        current != null ? '${(current * 100).round()}%' : '–';
+    final currentPct = current != null ? '${(current * 100).round()}%' : '–';
     final onTrack = current != null && current <= goal.targetRate;
 
     return Padding(
@@ -370,17 +338,18 @@ class _GoalRow extends ConsumerWidget {
               children: [
                 Text('$label · $strokeLabel', style: RcType.body),
                 Text(
-                  'Current: $currentPct  Target: ≤$targetPct',
+                  'Missed $currentPct of shots, aiming for $targetPct',
                   style: RcType.caption.copyWith(
-                      color: onTrack ? RcColors.ball : RcColors.clay),
+                    color: onTrack ? RcColors.ballText : RcColors.clay,
+                  ),
                 ),
               ],
             ),
           ),
-          GestureDetector(
-            onTap: onDeactivate,
-            child:
-                const Icon(Icons.close, size: 16, color: RcColors.lineDim),
+          IconButton(
+            tooltip: 'Remove goal',
+            onPressed: onDeactivate,
+            icon: const Icon(Icons.close, size: 20, color: RcColors.lineDim),
           ),
         ],
       ),
@@ -394,40 +363,56 @@ class _SessionRow extends StatelessWidget {
   final Session row;
 
   static const _months = [
-    'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
-    'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
 
   @override
   Widget build(BuildContext context) {
     final d = row.startedAt;
     final label = row.type == 'full'
-        ? 'Full'
+        ? 'All strokes'
         : row.type[0].toUpperCase() + row.type.substring(1);
     return InkWell(
       onTap: () => context.push('/summary/${row.id}'),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        padding: const EdgeInsets.symmetric(vertical: 14),
         child: Row(
           children: [
             SizedBox(
               width: 76,
               child: Text(
-                  '${_months[d.month - 1]} ${d.day.toString().padLeft(2, '0')}',
-                  style: RcType.stat.copyWith(fontSize: 13)),
+                '${_months[d.month - 1]} ${d.day}',
+                style: RcType.stat.copyWith(fontSize: 13),
+              ),
             ),
             Expanded(child: Text(label, style: RcType.body)),
             SizedBox(
               width: 44,
-              child: Text('${row.overallScore.round()}',
-                  style: RcType.stat
-                      .copyWith(color: RcColors.ballText)),
+              child: Text(
+                '${row.overallScore.round()}',
+                style: RcType.stat.copyWith(color: RcColors.ballText),
+              ),
             ),
             SizedBox(
               width: 48,
-              child: Text('${row.durationS ~/ 60}m',
-                  style: RcType.stat.copyWith(
-                      fontSize: 13, color: RcColors.lineDim)),
+              child: Text(
+                '${row.durationS ~/ 60}m',
+                style: RcType.stat.copyWith(
+                  fontSize: 13,
+                  color: RcColors.lineDim,
+                ),
+              ),
             ),
           ],
         ),

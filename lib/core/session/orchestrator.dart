@@ -3,26 +3,27 @@
 /// idle → setup(detecting player) → calibrating? → live ⇄ paused →
 /// ending(flush) → summary(compute + persist) → idle.
 ///
-/// Per shot: the deterministic rule cue speaks first (live tier, always
-/// available); the Coach Brain races a 4-second deadline in the background
-/// and, when it returns a cue that passes the validator BEFORE the rule cue
-/// has been spoken, replaces it in the newest-wins queue (SPEC §9.2).
+/// Per shot: a two-to-four-word cue right after contact, from the rule engine
+/// (always available, no model in the loop). When the player pauses, one
+/// longer explanation of the same point; the Coach Brain words it if it is
+/// loaded, otherwise the bundled coaching notes do.
 library;
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import '../brain/cue_validator.dart';
 import '../brain/llm_runner.dart';
 import '../brain/prompt_builder.dart';
+import '../coach/coaching_knowledge.dart';
 import '../coach/personality.dart';
+import '../coach/shot_coach.dart';
 import '../coach/tts_coach.dart';
-import '../engine/cue_prioritizer.dart';
 import '../engine/engine_types.dart';
 import '../engine/reference_library.dart';
 import '../pose/pose_source.dart';
+import '../pose/racquet_detector.dart';
 import '../storage/session_repository.dart';
 import 'calibration.dart';
 import 'session_insights.dart';
@@ -30,24 +31,6 @@ import 'shot_processor.dart';
 import 'summary_generator.dart';
 
 enum SessionPhase { idle, setup, calibrating, live, paused, ending, summary }
-
-/// Exponential moving average for the LLM generation deadline.
-/// Clamps between 2s and 7s; records each success and pushes toward 7s on
-/// timeout so the next shot isn't starved waiting on a slow model.
-class _AdaptiveDeadline {
-  _AdaptiveDeadline([double initialMs = 4000]) : _current = initialMs;
-  double _current;
-
-  Duration get value => Duration(milliseconds: _current.round());
-
-  void recordSuccess(int observedMs) {
-    _current = (_current * 0.7 + observedMs * 0.3).clamp(2000.0, 7000.0);
-  }
-
-  void onTimeout() {
-    _current = (_current * 0.7 + 7000.0 * 0.3).clamp(2000.0, 7000.0);
-  }
-}
 
 class SessionConfig {
   const SessionConfig({
@@ -72,7 +55,7 @@ class SessionConfig {
   /// empty, [type] is used as a single-element sequence.
   final List<String> strokeSequence;
 
-  /// When set, the orchestrator pre-seeds the focus manager with this metric.
+  /// When set, the orchestrator favours this metric when picking what to coach.
   final String? goalMetricId;
 
   /// The effective ordered stroke list; never empty.
@@ -129,29 +112,38 @@ class SessionOrchestrator {
     required this.references,
     required this.repository,
     required this.catalog,
+    required this.knowledge,
     required this.config,
     this.brain,
     this.prompts,
     this.validator,
-    this.frameLookup,
     DateTime Function()? clock,
-    this.brainDeadline = const Duration(seconds: 4),
     math.Random? rng,
   })  : _clock = clock ?? DateTime.now,
         _rng = rng ?? math.Random() {
-    _deadline = _AdaptiveDeadline(brainDeadline.inMilliseconds.toDouble());
     _tier = config.skillTier ?? 'intermediate';
     _calibrating = config.skillTier == null;
     processor = ShotStreamProcessor(
       referenceFor: (stroke) => references.referenceFor(stroke, _tier),
       leftHanded: config.leftHanded,
       footworkMode: config.effectiveSequence.first == Stroke.footwork.id,
-      frameLookup: frameLookup,
+      allowedStrokes: _strokesFor(config.effectiveSequence.first),
+      racquetDetector:
+          poseSource is RacquetDetector ? poseSource as RacquetDetector : null,
     );
-    if (config.goalMetricId != null) {
-      _focusManager.setFocus(config.goalMetricId!);
-    }
+    _shotCoach = ShotCoach(
+      bank: bank,
+      knowledge: knowledge,
+      goalMetricId: config.goalMetricId,
+      rng: _rng,
+    );
   }
+
+  /// 'full' means anything goes; otherwise the player told us.
+  static Set<Stroke> _strokesFor(String type) => {
+        for (final s in Stroke.values)
+          if (s.id == type) s,
+      };
 
   final PoseSource poseSource;
   final TtsCoach coach;
@@ -159,6 +151,7 @@ class SessionOrchestrator {
   final ReferenceLibrary references;
   final SessionRepository repository;
   final DrillCatalog catalog;
+  final CoachingKnowledge knowledge;
   final SessionConfig config;
 
   /// Lite mode when null — the rule engine carries every cue.
@@ -166,15 +159,8 @@ class SessionOrchestrator {
   final PromptBuilder? prompts;
   final CueValidator? validator;
 
-  /// Returns a 96×96 RGB thumbnail for the given camera timestamp. Wire to
-  /// [CameraPoseSource.shotFrameBuffer.frameAt] so the brain receives a
-  /// visual frame at the detected shot peak for validation.
-  final Uint8List? Function(int timestampMs)? frameLookup;
-
-  final Duration brainDeadline; // initial value; runtime uses _deadline
-  late final _AdaptiveDeadline _deadline;
-
   late final ShotStreamProcessor processor;
+  late final ShotCoach _shotCoach;
   final DateTime Function() _clock;
   final math.Random _rng;
 
@@ -199,14 +185,27 @@ class SessionOrchestrator {
   final List<String> _recentCueTexts = [];
   final List<int> _sparkline = [];
   final Map<String, int> _strokeCounts = {};
-  int _spokenCueCount = 0;
   int _cleanStreak = 0;
   double _bestScore = -1;
   DateTime? _startedAt;
   DateTime? _lostSince;
   bool _userPaused = false;
 
-  final _focusManager = SessionFocusManager();
+  /// Contact time of a swing whose verdict is waiting for its follow-through.
+  int? _undecidedTs;
+  int _lastContactTs = -1 << 30;
+  ShotEvent? _lastShot;
+  DateTime? _lastHitAt;
+  int _shotsSinceTalk = 0;
+  int _shotsAtCheckin = 0;
+  ({int shots, Future<String?> text})? _brainNote;
+
+  /// Break in play that invites a longer explanation, and how many shots it
+  /// takes before there is something to explain.
+  static const Duration _pauseToTalk = Duration(seconds: 6);
+  static const Duration _pauseToThink = Duration(seconds: 2);
+  static const int _shotsBeforeTalk = 3;
+
   int _currentStrokeIndex = 0;
   int _shotsInCurrentPhase = 0;
   static const int _strokeBudget = 20;
@@ -222,12 +221,11 @@ class SessionOrchestrator {
   /// Camera-setup screen entered; pose source starts and we wait for lock.
   Future<void> beginSetup() async {
     _setPhase(SessionPhase.setup);
-    _subs.add(coach.captions.listen((c) {
-      if (c.kind == CoachUtteranceKind.cue) _spokenCueCount++;
-    }));
     _subs.add(processor.visibility.listen(_onVisibility));
-    _subs.add(processor.swinging.listen(
-        (active) => active ? coach.onSwingStart() : coach.onSwingEnd()));
+    _subs.add(processor.swinging.listen((active) {
+      if (active) coach.onSwingStart();
+    }));
+    _subs.add(processor.contacts.listen(_onContact));
     _subs.add(processor.shots.listen(_onShot));
     _subs.add(processor.footworkWindows.listen(_onFootworkWindow));
     _subs.add(poseSource.frames.listen(processor.feed));
@@ -286,9 +284,10 @@ class SessionOrchestrator {
     }
   }
 
-  /// Player out of frame >10s auto-pauses (SPEC §12). Driven by the UI
-  /// ticker so no internal timer is needed.
+  /// Once a second from the UI: auto-pause when the player has been out of
+  /// frame >10s (SPEC §12), and talk when play has stopped.
   void tick() {
+    unawaited(_talkInPause());
     final lost = _lostSince;
     if (lost != null &&
         !_userPaused &&
@@ -299,12 +298,39 @@ class SessionOrchestrator {
     }
   }
 
+  bool get _isLive =>
+      _current == SessionPhase.live || _current == SessionPhase.calibrating;
+
+  /// The live call: spoken while the player still feels the swing.
+  void _onContact(ShotEvent event) {
+    if (!_isLive) return;
+    _lastContactTs = event.peakTimestampMs;
+    _undecidedTs = null;
+    if (!_speak(event, complete: false)) _undecidedTs = event.peakTimestampMs;
+  }
+
+  bool _speak(ShotEvent event, {required bool complete}) {
+    _lastHitAt = _clock();
+    _brainNote = null;
+    final call = _shotCoach.judge(event, processor.recurrenceCounts(),
+        complete: complete);
+    if (call == null) return false;
+    coach.submit(call.text, call.kind);
+    _rememberCue(call.text);
+    return true;
+  }
+
   void _onShot(ShotEvent event) {
-    if (_current != SessionPhase.live &&
-        _current != SessionPhase.calibrating) {
-      return;
-    }
-    final isBest = _recordShot(event.stroke, event.score);
+    if (!_isLive) return;
+    // Same swing as the last contact, unless that one was never reported.
+    final alreadyCalled =
+        (event.peakTimestampMs - _lastContactTs).abs() < processor.minGapMs &&
+            _undecidedTs == null;
+    _undecidedTs = null;
+    if (!alreadyCalled) _speak(event, complete: true);
+    _lastShot = event;
+    _shotsSinceTalk++;
+    _recordShot(event.stroke, event.score);
 
     if (_calibrating && _shots.length >= 10) {
       _tier = skillTierForScores([for (final s in _shots) s.score.score]);
@@ -319,13 +345,11 @@ class SessionOrchestrator {
         _transitionToNextStroke();
       }
     }
-
-    _speakForShot(event, isSessionBest: isBest);
   }
 
   /// Appends the shot, updates streak/best/sparkline state, and publishes
-  /// new [LiveStats]. Returns true when this shot set a session best.
-  bool _recordShot(Stroke stroke, ShotScore score) {
+  /// new [LiveStats].
+  void _recordShot(Stroke stroke, ShotScore score) {
     final startedAt = _startedAt ?? _clock();
     final isBest = _shots.length >= 5 && score.score > _bestScore;
     if (score.score > _bestScore) _bestScore = score.score;
@@ -352,10 +376,9 @@ class SessionOrchestrator {
       isSessionBest: isBest,
       recentScores: List.unmodifiable(_sparkline),
       strokeCounts: Map.unmodifiable(Map.of(_strokeCounts)),
-      focusMetricId: _focusManager.focusId,
+      focusMetricId: _shotCoach.focus?.metricId,
     );
     if (!_stats.isClosed) _stats.add(_liveStats);
-    return isBest;
   }
 
   void _transitionToNextStroke() {
@@ -363,9 +386,10 @@ class SessionOrchestrator {
     if (_currentStrokeIndex >= seq.length - 1) return;
     _currentStrokeIndex++;
     _shotsInCurrentPhase = 0;
-    _focusManager.reset();
+    _shotCoach.reset();
     _recentCueTexts.clear();
     final nextStroke = seq[_currentStrokeIndex];
+    processor.allowedStrokes = _strokesFor(nextStroke);
     final raw = bank.pick('system:stroke_transition', _rng);
     coach.submit(
       raw.replaceAll('{stroke}', nextStroke),
@@ -374,12 +398,9 @@ class SessionOrchestrator {
   }
 
   void _onFootworkWindow(FootworkEvent event) {
-    if (_current != SessionPhase.live &&
-        _current != SessionPhase.calibrating) {
-      return;
-    }
-    final isBest = _recordShot(Stroke.footwork, event.score);
-    _speakForShot(
+    if (!_isLive) return;
+    _recordShot(Stroke.footwork, event.score);
+    _speak(
       ShotEvent(
         stroke: Stroke.footwork,
         score: event.score,
@@ -388,131 +409,89 @@ class SessionOrchestrator {
         measured: const {},
         wristTrail: const [],
       ),
-      isSessionBest: isBest,
+      complete: true,
     );
   }
 
-  /// Below this racquet-tracker confidence the motion probably wasn't a
-  /// racquet swing at all (low racquet-head sweep + a collapsed arm), so the
-  /// coach stays silent rather than confidently coaching a non-shot. Real
-  /// swings read well above this; the optical detector (when bundled) turns
-  /// the same signal into an authoritative presence gate.
-  static const double _racquetCueFloor = 0.3;
-
-  void _speakForShot(ShotEvent event, {bool isSessionBest = false}) {
-    if (event.racquetConfidence < _racquetCueFloor) return;
-    final deviations = event.score.deviations;
-    final recurrence = processor.recurrenceCounts();
-    final focusId = _focusManager.update(recurrence);
-
-    // Milestones outrank this shot's cue: they're rarer, and the deviation
-    // was still recorded so the recurrence/focus pipeline keeps tracking it.
-    final milestone = _milestoneText(isSessionBest);
-    if (milestone != null) {
-      coach.submit(milestone, CoachUtteranceKind.encouragement);
-      return;
+  /// When play stops, says why the last cue matters and how to fix it.
+  Future<void> _talkInPause() async {
+    final since = _lastHitAt;
+    if (since == null || !_isLive || _shotsSinceTalk < _shotsBeforeTalk) return;
+    final idle = _clock().difference(since);
+    if (idle < _pauseToThink) return;
+    // Start early so the wording is ready when the pause is long enough.
+    if (_brainNote?.shots != _shots.length) {
+      _brainNote = (shots: _shots.length, text: _askBrain());
     }
-
-    if (deviations.isEmpty) {
-      coach.submit(bank.pick(
-          _rng.nextBool() ? 'encourage' : 'ack', _rng),
-          CoachUtteranceKind.encouragement);
-      return;
-    }
-    final picked = pickCue(
-      deviations,
-      coach.suppressedMetricIds(),
-      recurrence,
-      focusId: focusId,
-    );
-    if (picked == null) {
-      // Everything deviated was cued recently; acknowledge effort instead.
-      coach.submit(bank.pick('ack', _rng), CoachUtteranceKind.encouragement);
-      return;
-    }
-    final ruleText = bank.cueFor(picked.id, picked.direction, _rng,
-        fallback: picked.cue);
-    final cueCountAtSubmit = _spokenCueCount;
-    coach.submit(ruleText, CoachUtteranceKind.cue, metricId: picked.id);
-    _rememberCue(ruleText);
-
-    final b = brain;
-    if (b != null && prompts != null && validator != null) {
-      unawaited(_raceBrainCue(event, picked, cueCountAtSubmit,
-          focusId: focusId));
-    }
+    if (idle < _pauseToTalk || !coach.isIdle) return;
+    _shotsSinceTalk = 0;
+    final shotsThen = _shots.length;
+    final fromBrain = await _brainNote?.text;
+    // The player may have started again while the model was answering.
+    if (_shots.length != shotsThen || !_isLive || _lastHitAt != since) return;
+    final text = _shotCoach.explain() ?? _checkin();
+    if (text == null) return;
+    coach.submit(fromBrain ?? text, CoachUtteranceKind.explanation);
   }
 
-  /// Deterministic spoken milestone for this shot, or null for the normal
-  /// cue path. Priority: session best > clean streak > 10-shot check-in.
-  String? _milestoneText(bool isSessionBest) {
-    if (isSessionBest) return bank.pick('milestone:best', _rng);
-    if (_cleanStreak == 3 ||
-        (_cleanStreak >= 5 && _cleanStreak % 5 == 0)) {
-      return bank.pick('milestone:streak', _rng);
-    }
-    if (_shots.isNotEmpty && _shots.length % 10 == 0) {
-      final trend = _scoreTrend();
-      final slot = trend > 2
-          ? 'checkin:up'
-          : trend < -2
-              ? 'checkin:down'
-              : 'checkin:steady';
-      return bank
-          .pick(slot, _rng)
-          .replaceAll('{avg}', '${_liveStats.avgScore}');
-    }
-    return null;
+  /// Running average, at most once per ten shots.
+  String? _checkin() {
+    if (_shots.length - _shotsAtCheckin < 10) return null;
+    _shotsAtCheckin = _shots.length;
+    final trend = _scoreTrend();
+    final slot = trend > 2
+        ? 'checkin:up'
+        : trend < -2
+            ? 'checkin:down'
+            : 'checkin:steady';
+    return bank.pick(slot, _rng).replaceAll('{avg}', '${_liveStats.avgScore}');
   }
 
-  Future<void> _raceBrainCue(
-      ShotEvent event, MetricDeviation picked, int cueCountAtSubmit,
-      {String? focusId}) async {
+  /// The Coach Brain's wording for the current focus, or null to use the
+  /// bundled notes (no model, too slow, or an answer that isn't grounded in
+  /// what was measured).
+  Future<String?> _askBrain() async {
+    final b = brain, shot = _lastShot, focus = _shotCoach.focus;
+    if (b == null || prompts == null || validator == null) return null;
+    if (shot == null || focus == null) return null;
+    final about = [
+      for (final d in shot.score.deviations)
+        if (d.id == focus.metricId) d,
+    ];
+    if (about.isEmpty) return null;
     try {
-      if (!await brain!.isAvailable()) return;
-      final trend = _scoreTrend();
-      final frame = event.contactFrame;
-      final prompt = prompts!.shotCue(
-        personalityName: bank.personality.name,
-        personalityStyle: bank.personality.style,
-        skillTier: _tier,
-        handedness: config.leftHanded ? 'left' : 'right',
-        sessionType: config.effectiveSequence[_currentStrokeIndex],
-        stroke: event.stroke.id,
-        score: event.score.score.round(),
-        deviations: event.score.deviations.take(3).toList(),
-        recurrence: processor.recurrenceCounts(),
-        shotNumber: _shots.length,
-        trend: trend,
-        recentCues: List.of(_recentCueTexts),
-        classificationConf: event.classificationConf,
-        viewConfidence: event.viewConfidence,
-        racquetConfidence: event.racquetConfidence,
-        sessionFocus: focusId,
-        goalMetric: config.goalMetricId,
-        hasContactFrame: frame != null,
+      if (!await b.isAvailable()) return null;
+      final reply = await b.generate(
+        prompts!.shotCue(
+          personalityName: bank.personality.name,
+          personalityStyle: bank.personality.style,
+          skillTier: _tier,
+          handedness: config.leftHanded ? 'left' : 'right',
+          sessionType: config.effectiveSequence[_currentStrokeIndex],
+          stroke: shot.stroke.id,
+          score: shot.score.score.round(),
+          deviations: about,
+          recurrence: processor.recurrenceCounts(),
+          shotNumber: _shots.length,
+          trend: _scoreTrend(),
+          recentCues: List.of(_recentCueTexts),
+          classificationConf: shot.classificationConf,
+          viewConfidence: shot.viewConfidence,
+          racquetConfidence: shot.racquetConfidence,
+          sessionFocus: focus.metricId,
+          goalMetric: config.goalMetricId,
+        ),
+        maxTokens: 60,
+        deadline: const Duration(seconds: 5),
       );
-      final sw = Stopwatch()..start();
-      final reply = await brain!.generate(prompt,
-          maxTokens: 60, deadline: _deadline.value, contactFrame: frame);
-      _deadline.recordSuccess(sw.elapsedMilliseconds);
       final verdict = validator!.validate(
         reply,
-        deviatedMetricIds: {for (final d in event.score.deviations) d.id},
+        deviatedMetricIds: {focus.metricId},
         recentCues: _recentCueTexts,
       );
-      if (!verdict.accepted) return;
-      // Replace only while the rule cue is still queued; once spoken, a
-      // second cue for the same shot would double-talk.
-      if (_spokenCueCount > cueCountAtSubmit) return;
-      coach.submit(verdict.acceptedCue, CoachUtteranceKind.cue,
-          metricId: picked.id);
-      _rememberCue(verdict.acceptedCue);
-    } on TimeoutException {
-      _deadline.onTimeout();
-      // Rule cue already queued — deadline elapsed, nothing to do.
+      return verdict.accepted ? verdict.acceptedCue : null;
     } catch (_) {
-      // Brain errors never disturb the session.
+      return null; // Brain errors never disturb the session.
     }
   }
 

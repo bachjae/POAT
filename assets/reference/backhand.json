@@ -8,10 +8,10 @@
             {
               "id": "shoulder_turn",
               "ideal": [
-                70.0,
-                130.0
+                51.2,
+                163.8
               ],
-              "weight": 0.3,
+              "weight": 0.35,
               "views": [
                 "side_left",
                 "side_right",
@@ -20,26 +20,26 @@
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "bigger shoulder turn \u2014 show your back",
-              "cue_high": "shorten the shoulder turn a touch"
+              "cue_low": "show your back",
+              "cue_high": "shorter turn",
+              "tolerance": 50
             },
             {
               "id": "knee_flexion",
               "ideal": [
-                112.5,
-                157.5
+                35.5,
+                182.5
               ],
               "weight": 0.2,
               "views": [
                 "side_left",
                 "side_right",
-                "front",
-                "back",
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "sit lower into your legs",
-              "cue_high": "stay a bit taller through prep"
+              "cue_low": "stand taller",
+              "cue_high": "bend your knees",
+              "tolerance": 20
             }
           ]
         },
@@ -48,10 +48,10 @@
             {
               "id": "elbow_angle",
               "ideal": [
-                108.8,
-                176.2
+                86.8,
+                196.2
               ],
-              "weight": 0.25,
+              "weight": 0.1,
               "views": [
                 "side_left",
                 "side_right",
@@ -60,22 +60,23 @@
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "set a straighter hitting arm early",
-              "cue_high": "soften the arm in the takeback"
+              "cue_low": "straighter arm back",
+              "cue_high": "relax the arm",
+              "tolerance": 40
             },
             {
               "id": "hip_shoulder_sep",
               "ideal": [
-                8.8,
-                46.2
+                1.2,
+                53.8
               ],
-              "weight": 0.2,
+              "weight": 0.1,
               "views": [
                 "front",
                 "back"
               ],
-              "cue_low": "coil hips and shoulders together more",
-              "cue_high": "ease the coil \u2014 you're over-rotating"
+              "cue_low": "shoulders past hips",
+              "cue_high": "less twist"
             }
           ]
         },
@@ -84,8 +85,8 @@
             {
               "id": "elbow_angle",
               "ideal": [
-                131.2,
-                183.8
+                105.5,
+                192.5
               ],
               "weight": 0.3,
               "views": [
@@ -96,40 +97,43 @@
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "straighten the arm through contact",
-              "cue_high": "keep a touch of give in the elbow"
+              "cue_low": "extend through it",
+              "cue_high": "soften the elbow",
+              "tolerance": 45
             },
             {
               "id": "contact_in_front",
               "ideal": [
                 0.1,
-                0.8
+                1.4
               ],
-              "weight": 0.3,
+              "weight": 0.35,
               "views": [
                 "side_left",
-                "side_right",
-                "diagonal_left",
-                "diagonal_right"
+                "side_right"
               ],
-              "cue_low": "meet the ball further out in front",
-              "cue_high": "let the ball come to you a touch"
+              "cue_low": "hit it earlier",
+              "cue_high": "let it come",
+              "tolerance": 0.6
             },
             {
               "id": "racquet_angle",
               "ideal": [
-                140,
-                180
+                55,
+                130
               ],
-              "weight": 0.12,
+              "weight": 0.15,
               "views": [
                 "side_left",
                 "side_right",
+                "front",
+                "back",
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "drive the racquet straight through the contact line",
-              "cue_high": "keep the racquet head controlled through the hit"
+              "cue_low": "racket head down",
+              "cue_high": "racket head up",
+              "tolerance": 35
             }
           ]
         },
@@ -138,10 +142,10 @@
             {
               "id": "wrist_finish_height",
               "ideal": [
-                0.6,
-                1.9
+                0.4,
+                2.2
               ],
-              "weight": 0.25,
+              "weight": 0.2,
               "views": [
                 "side_left",
                 "side_right",
@@ -150,8 +154,9 @@
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "extend the finish up and through",
-              "cue_high": "relax the finish"
+              "cue_low": "finish higher",
+              "cue_high": "relax the finish",
+              "tolerance": 0.7
             }
           ]
         }
@@ -170,10 +175,10 @@
             {
               "id": "shoulder_turn",
               "ideal": [
-                80.0,
-                120.0
+                70.0,
+                145.0
               ],
-              "weight": 0.3,
+              "weight": 0.35,
               "views": [
                 "side_left",
                 "side_right",
@@ -182,26 +187,26 @@
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "bigger shoulder turn \u2014 show your back",
-              "cue_high": "shorten the shoulder turn a touch"
+              "cue_low": "show your back",
+              "cue_high": "shorter turn",
+              "tolerance": 50
             },
             {
               "id": "knee_flexion",
               "ideal": [
-                120.0,
-                150.0
+                60.0,
+                158.0
               ],
               "weight": 0.2,
               "views": [
                 "side_left",
                 "side_right",
-                "front",
-                "back",
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "sit lower into your legs",
-              "cue_high": "stay a bit taller through prep"
+              "cue_low": "stand taller",
+              "cue_high": "bend your knees",
+              "tolerance": 20
             }
           ]
         },
@@ -210,10 +215,10 @@
             {
               "id": "elbow_angle",
               "ideal": [
-                120.0,
-                165.0
+                105.0,
+                178.0
               ],
-              "weight": 0.25,
+              "weight": 0.1,
               "views": [
                 "side_left",
                 "side_right",
@@ -222,22 +227,23 @@
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "set a straighter hitting arm early",
-              "cue_high": "soften the arm in the takeback"
+              "cue_low": "straighter arm back",
+              "cue_high": "relax the arm",
+              "tolerance": 40
             },
             {
               "id": "hip_shoulder_sep",
               "ideal": [
-                15.0,
-                40.0
+                10.0,
+                45.0
               ],
-              "weight": 0.2,
+              "weight": 0.1,
               "views": [
                 "front",
                 "back"
               ],
-              "cue_low": "coil hips and shoulders together more",
-              "cue_high": "ease the coil \u2014 you're over-rotating"
+              "cue_low": "shoulders past hips",
+              "cue_high": "less twist"
             }
           ]
         },
@@ -246,8 +252,8 @@
             {
               "id": "elbow_angle",
               "ideal": [
-                140.0,
-                175.0
+                120.0,
+                178.0
               ],
               "weight": 0.3,
               "views": [
@@ -258,40 +264,43 @@
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "straighten the arm through contact",
-              "cue_high": "keep a touch of give in the elbow"
+              "cue_low": "extend through it",
+              "cue_high": "soften the elbow",
+              "tolerance": 45
             },
             {
               "id": "contact_in_front",
               "ideal": [
-                0.2,
-                0.7
+                0.3,
+                1.2
               ],
-              "weight": 0.3,
+              "weight": 0.35,
               "views": [
                 "side_left",
-                "side_right",
-                "diagonal_left",
-                "diagonal_right"
+                "side_right"
               ],
-              "cue_low": "meet the ball further out in front",
-              "cue_high": "let the ball come to you a touch"
+              "cue_low": "hit it earlier",
+              "cue_high": "let it come",
+              "tolerance": 0.6
             },
             {
               "id": "racquet_angle",
               "ideal": [
-                140,
-                180
+                55,
+                130
               ],
-              "weight": 0.12,
+              "weight": 0.15,
               "views": [
                 "side_left",
                 "side_right",
+                "front",
+                "back",
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "drive the racquet straight through the contact line",
-              "cue_high": "keep the racquet head controlled through the hit"
+              "cue_low": "racket head down",
+              "cue_high": "racket head up",
+              "tolerance": 35
             }
           ]
         },
@@ -300,10 +309,10 @@
             {
               "id": "wrist_finish_height",
               "ideal": [
-                0.8,
-                1.7
+                0.7,
+                1.9
               ],
-              "weight": 0.25,
+              "weight": 0.2,
               "views": [
                 "side_left",
                 "side_right",
@@ -312,8 +321,9 @@
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "extend the finish up and through",
-              "cue_high": "relax the finish"
+              "cue_low": "finish higher",
+              "cue_high": "relax the finish",
+              "tolerance": 0.7
             }
           ]
         }
@@ -332,10 +342,10 @@
             {
               "id": "shoulder_turn",
               "ideal": [
-                85.0,
-                115.0
+                79.4,
+                135.6
               ],
-              "weight": 0.3,
+              "weight": 0.35,
               "views": [
                 "side_left",
                 "side_right",
@@ -344,26 +354,26 @@
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "bigger shoulder turn \u2014 show your back",
-              "cue_high": "shorten the shoulder turn a touch"
+              "cue_low": "show your back",
+              "cue_high": "shorter turn",
+              "tolerance": 50
             },
             {
               "id": "knee_flexion",
               "ideal": [
-                123.8,
-                146.2
+                72.2,
+                145.8
               ],
               "weight": 0.2,
               "views": [
                 "side_left",
                 "side_right",
-                "front",
-                "back",
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "sit lower into your legs",
-              "cue_high": "stay a bit taller through prep"
+              "cue_low": "stand taller",
+              "cue_high": "bend your knees",
+              "tolerance": 20
             }
           ]
         },
@@ -372,10 +382,10 @@
             {
               "id": "elbow_angle",
               "ideal": [
-                125.6,
-                159.4
+                114.1,
+                168.9
               ],
-              "weight": 0.25,
+              "weight": 0.1,
               "views": [
                 "side_left",
                 "side_right",
@@ -384,22 +394,23 @@
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "set a straighter hitting arm early",
-              "cue_high": "soften the arm in the takeback"
+              "cue_low": "straighter arm back",
+              "cue_high": "relax the arm",
+              "tolerance": 40
             },
             {
               "id": "hip_shoulder_sep",
               "ideal": [
-                18.1,
-                36.9
+                14.4,
+                40.6
               ],
-              "weight": 0.2,
+              "weight": 0.1,
               "views": [
                 "front",
                 "back"
               ],
-              "cue_low": "coil hips and shoulders together more",
-              "cue_high": "ease the coil \u2014 you're over-rotating"
+              "cue_low": "shoulders past hips",
+              "cue_high": "less twist"
             }
           ]
         },
@@ -408,8 +419,8 @@
             {
               "id": "elbow_angle",
               "ideal": [
-                144.4,
-                170.6
+                127.2,
+                170.8
               ],
               "weight": 0.3,
               "views": [
@@ -420,40 +431,43 @@
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "straighten the arm through contact",
-              "cue_high": "keep a touch of give in the elbow"
+              "cue_low": "extend through it",
+              "cue_high": "soften the elbow",
+              "tolerance": 45
             },
             {
               "id": "contact_in_front",
               "ideal": [
-                0.3,
-                0.6
+                0.5,
+                1.1
               ],
-              "weight": 0.3,
+              "weight": 0.35,
               "views": [
                 "side_left",
-                "side_right",
-                "diagonal_left",
-                "diagonal_right"
+                "side_right"
               ],
-              "cue_low": "meet the ball further out in front",
-              "cue_high": "let the ball come to you a touch"
+              "cue_low": "hit it earlier",
+              "cue_high": "let it come",
+              "tolerance": 0.6
             },
             {
               "id": "racquet_angle",
               "ideal": [
-                140,
-                180
+                55,
+                130
               ],
-              "weight": 0.12,
+              "weight": 0.15,
               "views": [
                 "side_left",
                 "side_right",
+                "front",
+                "back",
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "drive the racquet straight through the contact line",
-              "cue_high": "keep the racquet head controlled through the hit"
+              "cue_low": "racket head down",
+              "cue_high": "racket head up",
+              "tolerance": 35
             }
           ]
         },
@@ -462,10 +476,10 @@
             {
               "id": "wrist_finish_height",
               "ideal": [
-                0.9,
-                1.6
+                0.8,
+                1.7
               ],
-              "weight": 0.25,
+              "weight": 0.2,
               "views": [
                 "side_left",
                 "side_right",
@@ -474,8 +488,9 @@
                 "diagonal_left",
                 "diagonal_right"
               ],
-              "cue_low": "extend the finish up and through",
-              "cue_high": "relax the finish"
+              "cue_low": "finish higher",
+              "cue_high": "relax the finish",
+              "tolerance": 0.7
             }
           ]
         }

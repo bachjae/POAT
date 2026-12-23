@@ -17,8 +17,10 @@ import '../../shared/widgets/rally_arc.dart';
 import '../../shared/widgets/rc_widgets.dart';
 
 final _sessionProvider = FutureProvider.family<Session?, int>((ref, id) async {
-  final sessions =
-      await ref.watch(repositoryProvider).watchRecentSessions(limit: 500).first;
+  final sessions = await ref
+      .watch(repositoryProvider)
+      .watchRecentSessions(limit: 500)
+      .first;
   for (final s in sessions) {
     if (s.id == id) return s;
   }
@@ -28,8 +30,10 @@ final _sessionProvider = FutureProvider.family<Session?, int>((ref, id) async {
 final _deltaProvider = FutureProvider.family<double?, int>((ref, id) async {
   final session = await ref.watch(_sessionProvider(id).future);
   if (session == null) return null;
-  final sessions =
-      await ref.watch(repositoryProvider).watchRecentSessions(limit: 500).first;
+  final sessions = await ref
+      .watch(repositoryProvider)
+      .watchRecentSessions(limit: 500)
+      .first;
   for (final s in sessions) {
     if (s.type == session.type && s.startedAt.isBefore(session.startedAt)) {
       return session.overallScore - s.overallScore;
@@ -51,7 +55,7 @@ class SummaryScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('SESSION COMPLETE'),
+        title: const Text('Session'),
         leading: IconButton(
           icon: const Icon(Icons.close),
           onPressed: () => context.go('/home'),
@@ -87,7 +91,8 @@ class _Body extends StatelessWidget {
     if (session.insights.isNotEmpty) {
       try {
         insights = SessionInsights.fromJson(
-            jsonDecode(session.insights) as Map<String, dynamic>);
+          jsonDecode(session.insights) as Map<String, dynamic>,
+        );
       } catch (_) {
         // Pre-v4 session — the summary stands without the deep sections.
       }
@@ -99,150 +104,213 @@ class _Body extends StatelessWidget {
               if (drillIds.contains(d.id)) d,
           ];
     final typeLabel = session.type == 'full'
-        ? 'Full analysis'
+        ? 'All strokes'
         : session.type[0].toUpperCase() + session.type.substring(1);
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(RcDims.screenPadding),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '$typeLabel · ${session.durationS ~/ 60} min · '
-            '${session.shotsTotal} ${session.type == 'footwork' ? 'windows' : 'shots'}',
-            style: RcType.caption,
-          ),
-          const SizedBox(height: 16),
-          Center(
-            child: Column(
-              children: [
-                _CountUpScore(score: session.overallScore.round()),
-                const RallyArc(width: 120, height: 24),
-                if (delta != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    '${delta! >= 0 ? '+' : ''}${delta!.round()} vs last '
-                    '${session.type} session',
-                    style: RcType.caption,
-                  ),
-                ],
-                if (session.headline.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(session.headline, style: RcType.body),
-                ],
-              ],
+    final units = session.type == 'footwork' ? 'checks' : 'shots';
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              RcDims.screenPadding,
+              4,
+              RcDims.screenPadding,
+              24,
             ),
-          ),
-          const SizedBox(height: 20),
-          const Hairline(),
-          const SizedBox(height: 16),
-          const Text('WHAT WORKED', style: RcType.heading),
-          const SizedBox(height: 8),
-          if (good.isEmpty)
-            const Text('Keep hitting — strengths show up with volume.',
-                style: RcType.bodyDim)
-          else
-            for (final g in good)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text('· $g', style: RcType.body),
-              ),
-          const SizedBox(height: 16),
-          const Hairline(),
-          const SizedBox(height: 16),
-          const Text('WORK ON', style: RcType.heading),
-          const SizedBox(height: 8),
-          for (var i = 0; i < improve.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Text('${i + 1} ',
-                      style: RcType.stat.copyWith(color: RcColors.clay)),
+                  Column(
+                    children: [
+                      _CountUpScore(score: session.overallScore.round()),
+                      const RallyArc(width: 96, height: 20),
+                    ],
+                  ),
+                  const SizedBox(width: 24),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(improve[i]['title'] as String,
-                            style: RcType.body
-                                .copyWith(fontWeight: FontWeight.w600)),
-                        Text(improve[i]['detail'] as String,
-                            style: RcType.caption),
+                        Text(typeLabel, style: RcType.heading),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${session.shotsTotal} $units in '
+                          '${session.durationS ~/ 60} min',
+                          style: RcType.bodyDim,
+                        ),
+                        if (delta != null)
+                          Text(
+                            switch (delta!.round()) {
+                              0 => 'Same as last time',
+                              final d => '${d > 0 ? '+' : ''}$d on last time',
+                            },
+                            style: RcType.body.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: delta!.round() < 0
+                                  ? RcColors.clay
+                                  : RcColors.ballText,
+                            ),
+                          ),
                       ],
                     ),
                   ),
                 ],
               ),
-            ),
-          if (session.encouragement.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(session.encouragement, style: RcType.bodyDim),
-          ],
-          if (insights != null) _InsightsSection(insights: insights),
-          const SizedBox(height: 16),
-          const Hairline(),
-          const SizedBox(height: 16),
-          const Text('TRY NEXT', style: RcType.heading),
-          const SizedBox(height: 8),
-          for (final d in drills)
-            Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('${d.title} · ${d.minutes} min', style: RcType.body),
-                    const SizedBox(height: 4),
-                    Text(d.description, style: RcType.caption),
-                  ],
+              if (session.headline.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(session.headline, style: RcType.body),
+              ],
+              const SizedBox(height: 20),
+              if (improve.isNotEmpty)
+                RcFocusCard(
+                  label: 'Fix this first',
+                  title: improve.first['title'] as String,
+                  detail: sentence(improve.first['detail'] as String),
+                  child: drills.isEmpty
+                      ? null
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: _DrillLine(drill: drills.first, dark: true),
+                        ),
                 ),
-              ),
-            ),
-          if (highlights.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            const Hairline(),
-            const SizedBox(height: 16),
-            const Text('HIGHLIGHTS', style: RcType.heading),
-            const SizedBox(height: 8),
-            for (final h in highlights)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text(
-                  '· Shot ${h['shotIndex']} at ${_formatOffset(h['tOffsetMs'] as int)}',
-                  style: RcType.body,
-                ),
-              ),
-          ],
-          const SizedBox(height: 16),
-          RcOutlineButton(
-            label: '💬 Ask your coach',
-            onPressed: () => context.push('/chat/${session.id}'),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: RcOutlineButton(
-                  label: 'Done',
-                  onPressed: () => context.go('/home'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: RcPrimaryButton(
-                  label: 'Go again',
-                  onPressed: () => context.pushReplacement('/camera'),
-                ),
-              ),
+              if (improve.length > 1) ...[
+                const SizedBox(height: 28),
+                const RcSectionLabel('Then'),
+                for (final item in improve.skip(1))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item['title'] as String,
+                          style: RcType.body.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          sentence(item['detail'] as String),
+                          style: RcType.bodyDim,
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+              const SizedBox(height: 20),
+              const RcSectionLabel('What worked'),
+              if (good.isEmpty)
+                const Text(
+                  'Keep hitting. Strengths show up with more shots.',
+                  style: RcType.bodyDim,
+                )
+              else
+                for (final g in good)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.check,
+                          size: 20,
+                          color: RcColors.ballText,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(g, style: RcType.body)),
+                      ],
+                    ),
+                  ),
+              if (session.encouragement.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(session.encouragement, style: RcType.bodyDim),
+              ],
+              if (insights != null) _InsightsSection(insights: insights),
+              if (drills.length > 1) ...[
+                const SizedBox(height: 28),
+                const RcSectionLabel('More drills'),
+                for (final d in drills.skip(1))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _DrillLine(drill: d),
+                  ),
+              ],
+              if (highlights.isNotEmpty) ...[
+                const SizedBox(height: 28),
+                const RcSectionLabel('Bookmarks'),
+                for (final h in highlights)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      'Shot ${h['shotIndex']} at '
+                      '${_formatOffset(h['tOffsetMs'] as int)}',
+                      style: RcType.body,
+                    ),
+                  ),
+              ],
             ],
           ),
-          const SizedBox(height: 16),
-        ],
-      ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              RcDims.screenPadding,
+              8,
+              RcDims.screenPadding,
+              16,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: RcOutlineButton(
+                    label: 'Ask coach',
+                    onPressed: () => context.push('/chat/${session.id}'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: RcPrimaryButton(
+                    label: 'Go again',
+                    onPressed: () => context.pushReplacement('/camera'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
+}
+
+class _DrillLine extends StatelessWidget {
+  const _DrillLine({required this.drill, this.dark = false});
+
+  final Drill drill;
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        'Drill: ${drill.title}, ${drill.minutes} min',
+        style: RcType.body.copyWith(
+          fontWeight: FontWeight.w600,
+          color: dark ? RcColors.court : RcColors.line,
+        ),
+      ),
+      const SizedBox(height: 2),
+      Text(
+        drill.description,
+        style: RcType.body.copyWith(
+          color: dark ? RcColors.net : RcColors.lineDim,
+        ),
+      ),
+    ],
+  );
 }
 
 String _formatOffset(int ms) {
@@ -270,102 +338,59 @@ class _InsightsSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (i.timeline.length >= 2) ...[
-          const SizedBox(height: 16),
-          const Hairline(),
-          const SizedBox(height: 16),
-          const Text('HOW IT WENT', style: RcType.heading),
-          const SizedBox(height: 8),
+          const SizedBox(height: 28),
+          const RcSectionLabel('Start to finish'),
           _TimelineBars(timeline: i.timeline),
-          const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: const [
-              Text('start', style: RcType.caption),
-              Text('end', style: RcType.caption),
+        ],
+        const SizedBox(height: 16),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _StatChip(
+                label: 'Consistency',
+                value: '${i.consistency.round()}',
+              ),
+              const SizedBox(width: 8),
+              _StatChip(label: 'Clean streak', value: '${i.bestCleanStreak}'),
+              if (i.bestShotIndex >= 0) ...[
+                const SizedBox(width: 8),
+                _StatChip(
+                  label: 'Best, at ${_formatOffset(i.bestShotOffsetMs)}',
+                  value: '${i.bestShotScore.round()}',
+                ),
+              ],
             ],
           ),
-        ],
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            _StatChip(
-                label: 'CONSISTENCY', value: '${i.consistency.round()}'),
-            const SizedBox(width: 8),
-            _StatChip(label: 'BEST STREAK', value: '${i.bestCleanStreak}'),
-            const SizedBox(width: 8),
-            if (i.bestShotIndex >= 0)
-              _StatChip(
-                  label: 'BEST SHOT',
-                  value: '${i.bestShotScore.round()} · '
-                      '${_formatOffset(i.bestShotOffsetMs)}'),
-          ],
         ),
         if (i.strokes.length > 1) ...[
-          const SizedBox(height: 16),
-          const Hairline(),
-          const SizedBox(height: 16),
-          const Text('BY STROKE', style: RcType.heading),
-          const SizedBox(height: 8),
+          const SizedBox(height: 28),
+          const RcSectionLabel('By stroke'),
           for (final e in i.strokes.entries)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 100,
-                    child: Text(
-                      e.key[0].toUpperCase() + e.key.substring(1),
-                      style: RcType.body,
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      '${e.value.count} shots',
-                      style: RcType.caption,
-                    ),
-                  ),
-                  Text(
-                    'avg ${e.value.avgScore.round()} · '
-                    'best ${e.value.bestScore.round()}',
-                    style: RcType.stat.copyWith(fontSize: 13),
-                  ),
-                ],
-              ),
+            RcScoreBar(
+              label:
+                  '${e.key[0].toUpperCase()}${e.key.substring(1)} '
+                  '×${e.value.count}',
+              value: e.value.avgScore / 100,
             ),
         ],
         if (i.phaseAverages.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          const Hairline(),
-          const SizedBox(height: 16),
-          const Text('SWING PHASES', style: RcType.heading),
-          const SizedBox(height: 8),
+          const SizedBox(height: 28),
+          const RcSectionLabel('Parts of the swing'),
           for (final e in i.phaseAverages.entries)
-            _PhaseBar(
+            RcScoreBar(
               label: phaseLabels[e.key] ?? e.key,
-              score: e.value,
-              isWeakest: e.key == weakest && i.phaseAverages.length > 1,
-            ),
-          if (weakest != null && i.phaseAverages.length > 1)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                '${phaseLabels[weakest] ?? weakest} is costing you the '
-                'most — ask your coach why.',
-                style: RcType.caption.copyWith(color: RcColors.clay),
-              ),
+              value: e.value / 100,
+              flagged: e.key == weakest && i.phaseAverages.length > 1,
             ),
         ],
         if (i.focus != null) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 28),
+          RcSectionLabel('Goal: ${metricLabel(i.focus!.metricId)}'),
           Text(
-            i.focus!.improved
-                ? 'Goal ${i.focus!.metricId.replaceAll('_', ' ')}: missed '
-                    '${(i.focus!.firstHalfRate * 100).round()}% early → '
-                    '${(i.focus!.secondHalfRate * 100).round()}% late. '
-                    'It\'s working.'
-                : 'Goal ${i.focus!.metricId.replaceAll('_', ' ')}: still at '
-                    '${(i.focus!.secondHalfRate * 100).round()}% late in '
-                    'the session — keep it as the focus.',
+            'Missed ${(i.focus!.firstHalfRate * 100).round()}% early, '
+            '${(i.focus!.secondHalfRate * 100).round()}% late. '
+            '${i.focus!.improved ? 'It is working.' : 'Keep it as the goal.'}',
             style: RcType.body,
           ),
         ],
@@ -383,7 +408,7 @@ class _TimelineBars extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 56,
+      height: 104,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -393,15 +418,25 @@ class _TimelineBars extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Text('${timeline[s].round()}',
-                      style: RcType.stat.copyWith(
-                          fontSize: 10, color: RcColors.lineDim)),
+                  Text(
+                    '${timeline[s].round()}',
+                    style: RcType.stat.copyWith(
+                      fontSize: 13,
+                      color: RcColors.lineDim,
+                    ),
+                  ),
                   const SizedBox(height: 2),
-                  Container(
-                    height: (timeline[s].clamp(0, 100) / 100) * 40,
-                    decoration: BoxDecoration(
-                      color: RcColors.ball,
-                      borderRadius: BorderRadius.circular(2),
+                  Flexible(
+                    child: FractionallySizedBox(
+                      heightFactor: timeline[s].clamp(0, 100) / 100,
+                      widthFactor: 1,
+                      alignment: Alignment.bottomCenter,
+                      child: const DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: RcColors.ballText,
+                          borderRadius: BorderRadius.all(Radius.circular(8)),
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -421,61 +456,23 @@ class _StatChip extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          border: Border.all(color: RcColors.net),
-          borderRadius: BorderRadius.circular(RcDims.radius),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: RcType.caption.copyWith(fontSize: 10)),
-            Text(value, style: RcType.stat.copyWith(fontSize: 14)),
-          ],
-        ),
-      );
-}
-
-class _PhaseBar extends StatelessWidget {
-  const _PhaseBar({
-    required this.label,
-    required this.score,
-    required this.isWeakest,
-  });
-
-  final String label;
-  final double score;
-  final bool isWeakest;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Row(
-          children: [
-            SizedBox(width: 110, child: Text(label, style: RcType.caption)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(2),
-                child: LinearProgressIndicator(
-                  value: (score / 100).clamp(0.0, 1.0),
-                  backgroundColor: RcColors.net.withValues(alpha: 0.3),
-                  color: isWeakest ? RcColors.clay : RcColors.ball,
-                  minHeight: 8,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 30,
-              child: Text('${score.round()}',
-                  style: RcType.stat.copyWith(fontSize: 12),
-                  textAlign: TextAlign.end),
-            ),
-          ],
-        ),
-      );
+  Widget build(BuildContext context) => Expanded(
+    child: Container(
+      padding: const EdgeInsets.all(12),
+      decoration: const BoxDecoration(
+        color: RcColors.courtRaised,
+        borderRadius: RcDims.corners,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(value, style: RcType.stat.copyWith(fontSize: 24)),
+          const SizedBox(height: 2),
+          Text(label, style: RcType.caption),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Score counts up over 400ms (DESIGN motion rules); instant when the
@@ -494,8 +491,7 @@ class _CountUpScore extends StatelessWidget {
       tween: Tween(begin: 0, end: score.toDouble()),
       duration: const Duration(milliseconds: 400),
       curve: Curves.easeOutExpo,
-      builder: (context, v, _) =>
-          Text('${v.round()}', style: RcType.statHero),
+      builder: (context, v, _) => Text('${v.round()}', style: RcType.statHero),
     );
   }
 }

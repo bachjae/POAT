@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rallycoach/core/engine/body_turn.dart';
 import 'package:rallycoach/core/engine/cue_prioritizer.dart';
 import 'package:rallycoach/core/engine/engine_types.dart';
 import 'package:rallycoach/core/engine/footwork.dart';
@@ -75,10 +76,6 @@ void main() {
             closeTo((exp['knee_flexion'] as num).toDouble(), 0.5));
         expect(angles.trunkTilt,
             closeTo((exp['trunk_tilt'] as num).toDouble(), 0.5));
-        expect(angles.shoulderLineDeg,
-            closeTo((exp['shoulder_line_deg'] as num).toDouble(), 0.5));
-        expect(angles.hipLineDeg,
-            closeTo((exp['hip_line_deg'] as num).toDouble(), 0.5));
         expect(angles.wristX, closeTo((exp['wrist_x'] as num).toDouble(), 0.01));
         expect(angles.wristY, closeTo((exp['wrist_y'] as num).toDouble(), 0.01));
       }
@@ -123,6 +120,40 @@ void main() {
         closePt(pose[2], expected['tip'] as List);
         expect(racquetAngleDeg(pose),
             closeTo((expected['racquet_angle'] as num).toDouble(), 0.01));
+      }
+    });
+
+    test('body yaw and turn, unfolded through square-on', () {
+      for (final sample in vectors['unit']['yaw_samples'] as List) {
+        final frames = [
+          for (final (i, dx) in (sample['dx'] as List).indexed)
+            TimedKeypoints(timestampMs: i * 33, keypoints: [
+              for (var k = 0; k < Kp.count; k++)
+                [
+                  if (k == Kp.leftShoulder)
+                    ((dx as List)[0] as num).toDouble()
+                  else if (k == Kp.rightShoulder)
+                    ((dx as List)[1] as num).toDouble()
+                  else
+                    0.0,
+                  0.0,
+                ],
+            ]),
+        ];
+        expect(bodyYaw(frames, 38),
+            closeTo((sample['yaw_end'] as num).toDouble(), 0.1));
+        expect(bodyTurn(frames, 2, 38),
+            closeTo((sample['turn'] as num).toDouble(), 0.1));
+      }
+    });
+
+    test('with_racquet skips the angle of a racquet seen end-on', () {
+      for (final c in vectors['unit']['with_racquet'] as List) {
+        final got = withRacquet(const {'contact': {}}, _kp(c['racquet']));
+        final expected = c['expected'] as Map<String, dynamic>;
+        expect(got['contact']!.keys, unorderedEquals(expected.keys));
+        expected.forEach((id, v) => expect(
+            got['contact']![id], closeTo((v as num).toDouble(), 0.01)));
       }
     });
 
@@ -173,7 +204,8 @@ void main() {
 
         final (stroke, classConf) = classifyShot(stream.frames, shot);
         expect(stroke.id, expected['stroke']);
-        expect(classConf, greaterThan(0.0));
+        expect(classConf,
+            closeTo((expected['stroke_conf'] as num).toDouble(), 0.02));
 
         expect(racquetConfidence(stream.frames, shot),
             closeTo((expected['racquet_confidence'] as num).toDouble(), 0.01),
@@ -181,14 +213,15 @@ void main() {
 
         final phases = segmentPhases(stream.frames, shot, stroke);
         final expPhases = expected['phases'] as Map<String, dynamic>;
+        expect(phases.address, expPhases['address']);
         expect(phases.prep, expPhases['prep']);
         expect(phases.backswing, expPhases['backswing']);
         expect(phases.contact, expPhases['contact']);
         expect(phases.followEnd, expPhases['follow_end']);
 
-        final address = jointAngles(stream.frames[shot.start].keypoints);
-        final measured = measureMetrics(stream.frames, phases, address);
+        final measured = measureMetrics(stream.frames, phases);
         final expMeasured = expected['measured'] as Map<String, dynamic>;
+        expect(measured.keys, unorderedEquals(expMeasured.keys));
         expMeasured.forEach((phase, metrics) {
           (metrics as Map<String, dynamic>).forEach((id, value) {
             expect(measured[phase]![id]!,

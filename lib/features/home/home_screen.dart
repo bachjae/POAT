@@ -1,5 +1,8 @@
-/// Home (DESIGN 2.1): last session card, streak, weekly stats, START CTA.
+/// Home (DESIGN 2.1): what to work on next, last session, this week, and
+/// the one button that matters.
 library;
+
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,18 +14,15 @@ import '../../core/storage/database.dart';
 import '../../shared/widgets/rally_arc.dart';
 import '../../shared/widgets/rc_widgets.dart';
 
-const _months = [
-  'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
-  'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
-];
-const _days = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
-
 final _lastSessionProvider = FutureProvider<Session?>(
-    (ref) => ref.watch(repositoryProvider).lastSession());
+  (ref) => ref.watch(repositoryProvider).lastSession(),
+);
 final _streakProvider = FutureProvider<int>(
-    (ref) => ref.watch(repositoryProvider).streakDays(DateTime.now()));
+  (ref) => ref.watch(repositoryProvider).streakDays(DateTime.now()),
+);
 final _weeklyProvider = FutureProvider<Map<String, double>>(
-    (ref) => ref.watch(repositoryProvider).weeklyAverages(DateTime.now()));
+  (ref) => ref.watch(repositoryProvider).weeklyAverages(DateTime.now()),
+);
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -32,124 +32,139 @@ class HomeScreen extends ConsumerWidget {
     final last = ref.watch(_lastSessionProvider);
     final streak = ref.watch(_streakProvider);
     final weekly = ref.watch(_weeklyProvider);
-    final now = DateTime.now();
+    final session = last.value;
 
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(RcDims.screenPadding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  RcDims.screenPadding,
+                  12,
+                  RcDims.screenPadding,
+                  20,
+                ),
                 children: [
-                  const Text('RALLYCOACH', style: RcType.heading),
-                  IconButton(
-                    icon: const Icon(Icons.settings_outlined,
-                        color: RcColors.lineDim),
-                    onPressed: () => context.go('/profile'),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text('RallyCoach', style: RcType.title),
+                      ),
+                      streak.when(
+                        loading: () => const SizedBox.shrink(),
+                        error: (_, _) => const SizedBox.shrink(),
+                        data: (days) => days == 0
+                            ? const SizedBox.shrink()
+                            : Text(
+                                '$days-day streak',
+                                style: RcType.body.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: RcColors.ballText,
+                                ),
+                              ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                '${_days[now.weekday - 1]} · ${_months[now.month - 1]} ${now.day}',
-                style: RcType.caption,
-              ),
-              const SizedBox(height: 8),
-              last.when(
-                loading: () => const SizedBox(height: 120),
-                error: (_, _) => const SizedBox.shrink(),
-                data: (session) => session == null
-                    ? const _EmptyCourt()
-                    : _LastSessionCard(session: session),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  const Text('STREAK  ', style: RcType.caption),
-                  streak.when(
+                  const SizedBox(height: 20),
+                  if (last.hasValue)
+                    session == null
+                        ? const _EmptyCourt()
+                        : _LastSession(session: session),
+                  const SizedBox(height: 28),
+                  const RcSectionLabel('This week'),
+                  weekly.when(
                     loading: () => const SizedBox.shrink(),
                     error: (_, _) => const SizedBox.shrink(),
-                    data: (days) => Row(children: [
-                      StreakDots(days: days.clamp(0, 7)),
-                      const SizedBox(width: 8),
-                      StatText(
-                          value: '$days ${days == 1 ? 'day' : 'days'}',
-                          size: 14),
-                    ]),
+                    data: (averages) => averages.isEmpty
+                        ? const Text(
+                            'No sessions yet this week.',
+                            style: RcType.bodyDim,
+                          )
+                        : _WeeklyStats(averages: averages),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              const Hairline(),
-              const SizedBox(height: 16),
-              const Text('THIS WEEK', style: RcType.caption),
-              const SizedBox(height: 8),
-              weekly.when(
-                loading: () => const SizedBox.shrink(),
-                error: (_, _) => const SizedBox.shrink(),
-                data: (averages) => averages.isEmpty
-                    ? const Text('No sessions yet this week.',
-                        style: RcType.bodyDim)
-                    : _WeeklyStats(averages: averages),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                RcDims.screenPadding,
+                8,
+                RcDims.screenPadding,
+                16,
               ),
-              const Spacer(),
-              RcPrimaryButton(
+              child: RcPrimaryButton(
                 label: 'Start session',
                 onPressed: () => context.push('/setup'),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _LastSessionCard extends StatelessWidget {
-  const _LastSessionCard({required this.session});
+/// The last session in two parts: what to work on next, and how it went.
+class _LastSession extends StatelessWidget {
+  const _LastSession({required this.session});
 
   final Session session;
 
   @override
   Widget build(BuildContext context) {
     final label = session.type == 'full'
-        ? 'Full analysis'
+        ? 'All strokes'
         : session.type[0].toUpperCase() + session.type.substring(1);
-    return Card(
-      child: InkWell(
-        onTap: () => context.push('/summary/${session.id}'),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('LAST SESSION', style: RcType.caption),
-              const SizedBox(height: 4),
-              Text('$label · ${session.durationS ~/ 60} min',
-                  style: RcType.body),
-              const SizedBox(height: 8),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text('${session.overallScore.round()}',
-                      style: RcType.statHero),
-                  const SizedBox(width: 16),
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 8),
-                    child: RallyArc(width: 90, height: 28, animate: false),
+    final improve = (jsonDecode(session.summaryImprove) as List)
+        .cast<Map<String, dynamic>>();
+    return InkWell(
+      borderRadius: RcDims.corners,
+      onTap: () => context.push('/summary/${session.id}'),
+      child: Column(
+        children: [
+          if (improve.isNotEmpty)
+            RcFocusCard(
+              label: 'Work on next',
+              title: improve.first['title'] as String,
+              detail: sentence(improve.first['detail'] as String),
+            ),
+          if (improve.isNotEmpty) const SizedBox(height: 10),
+          Container(
+            decoration: const BoxDecoration(
+              color: RcColors.courtRaised,
+              borderRadius: RcDims.corners,
+            ),
+            padding: const EdgeInsets.all(20),
+            child: Row(
+              children: [
+                Text('${session.overallScore.round()}', style: RcType.statHero),
+                const SizedBox(width: 20),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Last: $label',
+                        style: RcType.body.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        '${session.shotsTotal} '
+                        '${session.type == 'footwork' ? 'checks' : 'shots'}'
+                        ' in ${session.durationS ~/ 60} min',
+                        style: RcType.bodyDim,
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              if (session.headline.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text('"${session.headline}"', style: RcType.bodyDim),
+                ),
+                const Icon(Icons.chevron_right, color: RcColors.lineDim),
               ],
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -160,28 +175,19 @@ class _WeeklyStats extends StatelessWidget {
 
   final Map<String, double> averages;
 
-  static const _abbr = {
-    'forehand': 'FH', 'backhand': 'BH', 'serve': 'SRV',
-    'volley': 'VLY', 'footwork': 'FW', 'full': 'FULL',
-  };
-
   @override
   Widget build(BuildContext context) {
     final entries = averages.entries.toList()
-      ..sort((a, b) => a.key.compareTo(b.key));
-    final lowest = entries.isEmpty
-        ? null
-        : entries.reduce((a, b) => a.value <= b.value ? a : b).key;
-    return Wrap(
-      spacing: 20,
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return Column(
       children: [
         for (final e in entries)
-          StatText(
-            label: _abbr[e.key] ?? e.key.toUpperCase(),
-            value: '${e.value.round()}',
-            color: e.key == lowest && entries.length > 1
-                ? RcColors.clay
-                : RcColors.line,
+          RcScoreBar(
+            label: e.key == 'full'
+                ? 'All strokes'
+                : e.key[0].toUpperCase() + e.key.substring(1),
+            value: e.value / 100,
+            flagged: entries.length > 1 && e.key == entries.last.key,
           ),
       ],
     );
@@ -192,18 +198,25 @@ class _EmptyCourt extends StatelessWidget {
   const _EmptyCourt();
 
   @override
-  Widget build(BuildContext context) => const Card(
-        child: Padding(
-          padding: EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              RallyArc(width: 110, height: 32),
-              SizedBox(height: 12),
-              Text('No sessions yet. The court is waiting.',
-                  style: RcType.body),
-            ],
-          ),
+  Widget build(BuildContext context) => Container(
+    decoration: const BoxDecoration(
+      color: RcColors.courtRaised,
+      borderRadius: RcDims.corners,
+    ),
+    padding: const EdgeInsets.all(20),
+    child: const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        RallyArc(width: 110, height: 32),
+        SizedBox(height: 16),
+        Text('No sessions yet', style: RcType.heading),
+        SizedBox(height: 6),
+        Text(
+          'Prop your phone side-on, hit a few balls, and hear one short '
+          'correction after each shot.',
+          style: RcType.bodyDim,
         ),
-      );
+      ],
+    ),
+  );
 }

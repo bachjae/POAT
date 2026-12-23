@@ -85,8 +85,6 @@ class JointAngles {
     required this.elbowAngle,
     required this.kneeFlexion,
     required this.trunkTilt,
-    required this.shoulderLineDeg,
-    required this.hipLineDeg,
     required this.wristX,
     required this.wristY,
   });
@@ -94,8 +92,6 @@ class JointAngles {
   final double elbowAngle;
   final double kneeFlexion;
   final double trunkTilt;
-  final double shoulderLineDeg;
-  final double hipLineDeg;
   final double wristX;
   final double wristY;
 
@@ -122,7 +118,6 @@ class ShotWindow {
     required this.peak,
     required this.end,
     required this.peakSpeed,
-    this.classificationConf = 1.0,
   });
 
   final int start;
@@ -130,14 +125,11 @@ class ShotWindow {
   final int end;
   final double peakSpeed;
 
-  /// Confidence in the stroke-type label (0–1). Low values (<0.45) on
-  /// forehand/backhand indicate the side-view wrist signal was ambiguous
-  /// and the stroke was downgraded to footwork cues.
-  final double classificationConf;
 }
 
 class ShotPhases {
   const ShotPhases({
+    required this.address,
     required this.prep,
     required this.backswing,
     required this.contact,
@@ -145,7 +137,11 @@ class ShotPhases {
     this.tossFrame,
   });
 
-  final int prep;
+  /// Start of the swing window, the stance turns are measured from.
+  final int address;
+
+  /// Where the shoulders start to turn; null when they didn't clearly turn.
+  final int? prep;
   final int backswing;
   final int contact;
   final int followEnd;

@@ -3,16 +3,15 @@
 /// Thunder (256², default) or Lightning (192², thermal fallback). The
 /// interpreter runs with 4 threads (LiteRT applies its built-in XNNPACK
 /// delegate by default) inside a dedicated [PoseIsolate]: camera bytes go
-/// in as flat typed data, keypoints come back as 51 floats, and neither
+/// in as flat typed data, keypoints and a racquet-hand close-up come back, and neither
 /// pixel conversion nor inference ever touches the UI thread.
 /// Device-only by design — excluded from unit tests.
 library;
 
-import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
-import '../engine/engine_types.dart';
+import '../camera/frame_converter.dart';
 import 'pose_isolate.dart';
 
 enum MoveNetVariant {
@@ -50,7 +49,7 @@ class MoveNetRunner {
   /// Android YUV420 camera frame → keypoints in UPRIGHT source coordinates
   /// (rotation + letterbox undone), so they overlay the preview and feed the
   /// engine in the player's real geometry.
-  Future<PoseFrame> estimateYuv420({
+  Future<PoseResult> estimateYuv420({
     required int width,
     required int height,
     required Uint8List yPlane,
@@ -60,9 +59,10 @@ class MoveNetRunner {
     required int uvRowStride,
     required int uvPixelStride,
     required int rotationDegrees,
-    required int timestampMs,
-  }) async {
-    final kp = await _worker.infer(PoseFrameRequest.yuv420(
+    CropRegion? crop,
+    bool racquetInLeftHand = false,
+  }) {
+    return _worker.infer(PoseFrameRequest.yuv420(
       width: width,
       height: height,
       yPlane: yPlane,
@@ -72,36 +72,31 @@ class MoveNetRunner {
       uvRowStride: uvRowStride,
       uvPixelStride: uvPixelStride,
       rotationDegrees: rotationDegrees,
+      crop: crop,
+      racquetInLeftHand: racquetInLeftHand,
     ));
-    return _toPoseFrame(kp, timestampMs);
   }
 
   /// iOS BGRA8888 camera frame → keypoints in UPRIGHT source coordinates.
-  Future<PoseFrame> estimateBgra8888({
+  Future<PoseResult> estimateBgra8888({
     required int width,
     required int height,
     required Uint8List bgra,
     required int rowStride,
     required int rotationDegrees,
-    required int timestampMs,
-  }) async {
-    final kp = await _worker.infer(PoseFrameRequest.bgra8888(
+    CropRegion? crop,
+    bool racquetInLeftHand = false,
+  }) {
+    return _worker.infer(PoseFrameRequest.bgra8888(
       width: width,
       height: height,
       bgra: bgra,
       rowStride: rowStride,
       rotationDegrees: rotationDegrees,
+      crop: crop,
+      racquetInLeftHand: racquetInLeftHand,
     ));
-    return _toPoseFrame(kp, timestampMs);
   }
-
-  PoseFrame _toPoseFrame(Float32List kp, int timestampMs) => PoseFrame(
-        timestampMs: timestampMs,
-        keypoints: [
-          for (var i = 0; i < 17; i++)
-            [kp[i * 3], kp[i * 3 + 1], kp[i * 3 + 2]],
-        ],
-      );
 
   Future<void> dispose() async {
     await _worker.dispose();

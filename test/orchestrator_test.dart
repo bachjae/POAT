@@ -1,5 +1,4 @@
-/// Full session loop: fixture pose stream → engine → cues → Brain race →
-/// persistence, with every hardware seam faked.
+/// Full session loop: fixture pose stream → engine → cues → persistence, with every hardware seam faked.
 library;
 
 import 'dart:convert';
@@ -11,9 +10,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rallycoach/core/brain/cue_validator.dart';
 import 'package:rallycoach/core/brain/llm_runner.dart';
 import 'package:rallycoach/core/brain/prompt_builder.dart';
+import 'package:rallycoach/core/coach/coaching_knowledge.dart';
 import 'package:rallycoach/core/coach/personality.dart';
 import 'package:rallycoach/core/coach/tts_coach.dart';
-import 'package:rallycoach/core/engine/cue_prioritizer.dart';
 import 'package:rallycoach/core/engine/engine_types.dart';
 import 'package:rallycoach/core/engine/reference_library.dart';
 import 'package:rallycoach/core/pose/pose_source.dart';
@@ -33,9 +32,6 @@ class RecordingSpeechEngine implements SpeechEngine {
 
   @override
   Future<void> stop() async {}
-
-  @override
-  bool get isSpeaking => false;
 }
 
 List<PoseFrame> _vectorFrames(String name) {
@@ -74,6 +70,7 @@ void main() {
   late PromptBuilder prompts;
   late CueValidator validator;
   late DrillCatalog catalog;
+  late CoachingKnowledge knowledge;
 
   setUpAll(() async {
     references =
@@ -86,6 +83,8 @@ void main() {
         File('assets/prompts/cue_lexicon.json').readAsStringSync());
     catalog = DrillCatalog.fromJsonString(
         File('assets/drills.json').readAsStringSync());
+    knowledge =
+        await CoachingKnowledge.load((p) async => File(p).readAsString());
   });
 
   setUp(() {
@@ -93,7 +92,7 @@ void main() {
     repository = SessionRepository(db);
     engine = RecordingSpeechEngine();
     now = DateTime(2026, 6, 11, 9, 0);
-    coach = TtsCoach(engine, CueRateLimiter(), clock: () => now);
+    coach = TtsCoach(engine, clock: () => now);
   });
 
   tearDown(() async {
@@ -103,13 +102,14 @@ void main() {
   SessionOrchestrator orchestrator({LlmRunner? brain, bool loop = false}) =>
       SessionOrchestrator(
         poseSource: FixturePoseSource(
-            _vectorFrames('forehand_diagonal_q0.5_s12'),
+            _vectorFrames('forehand_side_left_q0.4_s19'),
             loop: loop),
         coach: coach,
         bank: bank,
         references: references,
         repository: repository,
         catalog: catalog,
+        knowledge: knowledge,
         config: const SessionConfig(
           type: 'forehand',
           coachId: 'coach_k',
@@ -172,57 +172,126 @@ void main() {
     await o.dispose();
   });
 
-  test('brain cue replaces a queued rule cue when validated in time',
-      () async {
-    final brain = FakeLlmRunner(
-        fallbackResponse: 'Turn the shoulders sooner, stay smooth');
-    // Exactly two shots: the base fixture plus a time-shifted copy, so no
-    // third rule cue can clobber the queued brain replacement.
-    final base = _vectorFrames('forehand_diagonal_q0.5_s12');
-    final shift = base.last.timestampMs + 500;
-    final twoShots = [
-      ...base,
-      for (final f in base)
-        PoseFrame(timestampMs: f.timestampMs + shift, keypoints: f.keypoints),
+  /// [copies] back-to-back repeats of a fixture swing.
+  List<PoseFrame> repeated(String name, int copies) {
+    final base = _vectorFrames(name);
+    final span = base.last.timestampMs + 500;
+    return [
+      for (var copy = 0; copy < copies; copy++)
+        for (final f in base)
+          PoseFrame(
+              timestampMs: f.timestampMs + span * copy, keypoints: f.keypoints),
     ];
-    final o = SessionOrchestrator(
-      poseSource: FixturePoseSource(twoShots),
-      coach: coach,
-      bank: bank,
-      references: references,
-      repository: repository,
-      catalog: catalog,
-      config: const SessionConfig(
-          type: 'forehand', coachId: 'coach_k', skillTier: 'intermediate'),
-      brain: brain,
-      prompts: prompts,
-      validator: validator,
-      clock: () => now,
-      rng: math.Random(3),
-    );
+  }
+
+  SessionOrchestrator session(List<PoseFrame> frames,
+          {LlmRunner? brain, String? goal}) =>
+      SessionOrchestrator(
+        poseSource: FixturePoseSource(frames),
+        coach: coach,
+        bank: bank,
+        references: references,
+        repository: repository,
+        catalog: catalog,
+        knowledge: knowledge,
+        config: SessionConfig(
+          type: 'forehand',
+          coachId: 'coach_k',
+          skillTier: 'intermediate',
+          goalMetricId: goal,
+        ),
+        brain: brain,
+        prompts: prompts,
+        validator: validator,
+        clock: () => now,
+        rng: math.Random(3),
+      );
+
+  test('every shot gets one short call', () async {
+    final calls = <CaptionEvent>[];
+    coach.captions.listen((c) {
+      if (c.kind == CoachUtteranceKind.cue ||
+          c.kind == CoachUtteranceKind.praise) {
+        calls.add(c);
+      }
+    });
+    final o = session(repeated('forehand_side_left_q0.4_s19', 4));
     await o.beginSetup();
     await settle();
     o.beginLive();
-    await settle(700);
+    await settle(900);
+    expect(o.currentStats.shots, 4);
+    expect(calls, hasLength(4));
+    for (final c in calls) {
+      expect(c.text.split(' ').length, lessThanOrEqualTo(4), reason: c.text);
+    }
+    expect(calls.map((c) => c.kind), everyElement(CoachUtteranceKind.cue));
+    expect(calls.take(2).map((c) => c.text).toSet(), hasLength(1),
+        reason: 'the same fault is worked on, not a new one each ball');
+    await o.end();
+    await o.dispose();
+  });
 
-    expect(o.currentStats.shots, 2);
-    expect(brain.prompts.length, 2, reason: 'brain raced both shots');
-    // Shot 1's rule cue spoke instantly (fresh limiter) so its brain reply
-    // was discarded; shot 2's rule cue is still queued inside the 6s window
-    // and the validated brain cue replaced it.
-    expect(engine.spoken.join(' '),
-        isNot(contains('Turn the shoulders sooner')));
-    now = now.add(const Duration(seconds: 7));
-    coach.onSwingEnd();
+  test('a pause gets one explanation from the bundled notes', () async {
+    final o = session(repeated('forehand_side_left_q0.4_s19', 4));
+    await o.beginSetup();
     await settle();
-    expect(engine.spoken.last, 'Turn the shoulders sooner, stay smooth',
-        reason: 'queued rule cue was replaced by the brain cue');
+    o.beginLive();
+    await settle(900);
+    final before = engine.spoken.length;
+    now = now.add(const Duration(seconds: 3));
+    o.tick();
+    await settle();
+    expect(engine.spoken, hasLength(before), reason: 'too soon to talk');
+
+    now = now.add(const Duration(seconds: 4));
+    o.tick();
+    await settle();
+    expect(engine.spoken, hasLength(before + 1));
+    final focus = o.currentStats.focusMetricId!;
+    expect(
+        engine.spoken.last,
+        anyOf([
+          for (final d in ['low', 'high'])
+            if (knowledge.faultFor(focus, d) case final fault?)
+              contains(fault.fix),
+        ]));
+
+    now = now.add(const Duration(seconds: 30));
+    o.tick();
+    await settle();
+    expect(engine.spoken, hasLength(before + 1), reason: 'said once per pause');
+    await o.end();
+    await o.dispose();
+  });
+
+  test('the brain words the pause explanation, never the live cue', () async {
+    final brain = FakeLlmRunner(
+        fallbackResponse: 'Turn sooner and meet it in front with a longer arm');
+    final o = session(repeated('forehand_side_left_q0.4_s19', 4),
+        brain: brain, goal: 'contact_in_front');
+    await o.beginSetup();
+    await settle();
+    o.beginLive();
+    await settle(900);
+    expect(brain.prompts, isEmpty);
+
+    now = now.add(const Duration(seconds: 3));
+    o.tick();
+    await settle();
+    expect(brain.prompts, hasLength(1));
+    expect(brain.prompts.single, contains('Goal: contact_in_front'));
+    now = now.add(const Duration(seconds: 4));
+    o.tick();
+    await settle();
+    expect(engine.spoken.last,
+        'Turn sooner and meet it in front with a longer arm');
+    await o.end();
     await o.dispose();
   });
 
   test('brain summary headline lands in the stored session', () async {
     final brain = FakeLlmRunner(responses: [
-      'irrelevant cue that will be rejected 123',
       '{"headline": "Strong base, late shoulders", '
           '"what_worked": ["Contact"], "work_on": ["Turn"], '
           '"encouragement": "Your contact held up all session."}',
@@ -244,13 +313,14 @@ void main() {
   test('calibration: tier resolves after ten shots', () async {
     final o = SessionOrchestrator(
       poseSource: FixturePoseSource(
-          _vectorFrames('forehand_diagonal_q0.5_s12'),
+          _vectorFrames('forehand_side_left_q0.4_s19'),
           loop: true),
       coach: coach,
       bank: bank,
       references: references,
       repository: repository,
       catalog: catalog,
+      knowledge: knowledge,
       config: const SessionConfig(
           type: 'forehand', coachId: 'maya', skillTier: null),
       clock: () => now,
@@ -274,104 +344,8 @@ void main() {
     await o.dispose();
   });
 
-  test('focus manager pre-seeded by goal appears in brain prompt', () async {
-    final brain = FakeLlmRunner(
-        fallbackResponse: 'turn those shoulders sooner stay smooth');
-    final promptsCapture = <String>[];
-    final capturingBrain = _CapturingLlmRunner(brain, promptsCapture);
-    final o = SessionOrchestrator(
-      poseSource: FixturePoseSource(
-          _vectorFrames('forehand_diagonal_q0.5_s12'),
-          loop: true),
-      coach: coach,
-      bank: bank,
-      references: references,
-      repository: repository,
-      catalog: catalog,
-      config: const SessionConfig(
-        type: 'forehand',
-        coachId: 'coach_k',
-        skillTier: 'intermediate',
-        goalMetricId: 'elbow_angle',
-      ),
-      brain: capturingBrain,
-      prompts: prompts,
-      validator: validator,
-      clock: () => now,
-      rng: math.Random(7),
-    );
-    await o.beginSetup();
-    await settle();
-    o.beginLive();
-    await settle(250);
-    expect(o.currentStats.shots, greaterThan(0));
-    expect(promptsCapture, isNotEmpty,
-        reason: 'brain should have been called at least once');
-    expect(promptsCapture.any((p) => p.contains('Goal: elbow_angle')), isTrue,
-        reason: 'goal metric injected into brain prompt');
-    await o.end();
-    await o.dispose();
-  });
-
-  test('ten-shot check-in milestone speaks the running average', () async {
-    // Exactly ten time-shifted copies of the fixture swing → ten shots.
-    final base = _vectorFrames('forehand_diagonal_q0.5_s12');
-    final span = base.last.timestampMs + 500;
-    final tenShots = [
-      for (var copy = 0; copy < 10; copy++)
-        for (final f in base)
-          PoseFrame(
-              timestampMs: f.timestampMs + span * copy,
-              keypoints: f.keypoints),
-    ];
-    final o = SessionOrchestrator(
-      poseSource: FixturePoseSource(tenShots),
-      coach: coach,
-      bank: bank,
-      references: references,
-      repository: repository,
-      catalog: catalog,
-      config: const SessionConfig(
-          type: 'forehand', coachId: 'coach_k', skillTier: 'intermediate'),
-      clock: () => now,
-      rng: math.Random(3),
-    );
-    final lastScores = <int>{};
-    var avgAt10 = -1;
-    o.stats.listen((s) {
-      lastScores.add(s.lastScore);
-      if (s.shots == 10) avgAt10 = s.avgScore;
-    });
-    await o.beginSetup();
-    await settle();
-    o.beginLive();
-    while (o.currentStats.shots < 10) {
-      now = now.add(const Duration(seconds: 2));
-      await settle(50);
-    }
-    expect(lastScores, hasLength(1),
-        reason: 'identical fixture copies must score identically');
-    // Clear the rate-limiter window so the queued milestone drains.
-    now = now.add(const Duration(seconds: 7));
-    coach.onSwingEnd();
-    await settle();
-
-    // Identical scores → flat trend → one of the steady check-in lines,
-    // with the measured average substituted in.
-    final expected = [
-      for (final v in bank.variantsFor('checkin:steady'))
-        v.replaceAll('{avg}', '$avgAt10'),
-    ];
-    expect(engine.spoken.last, isIn(expected));
-    final stats = o.currentStats;
-    expect(stats.recentScores, hasLength(10));
-    expect(stats.strokeCounts['forehand'], 10);
-    await o.end();
-    await o.dispose();
-  });
-
   test('two-stroke sequence transitions after 20 shots and announces', () async {
-    final twoShots = _vectorFrames('forehand_diagonal_q0.5_s12');
+    final twoShots = _vectorFrames('forehand_side_left_q0.4_s19');
     final o = SessionOrchestrator(
       poseSource: FixturePoseSource(twoShots, loop: true),
       coach: coach,
@@ -379,6 +353,7 @@ void main() {
       references: references,
       repository: repository,
       catalog: catalog,
+      knowledge: knowledge,
       config: const SessionConfig(
         type: 'forehand',
         coachId: 'coach_k',
@@ -418,38 +393,4 @@ void main() {
     expect(result.sessionId, stored.id);
     await o.dispose();
   });
-}
-
-/// Wraps a FakeLlmRunner and captures all generated prompts.
-class _CapturingLlmRunner implements LlmRunner {
-  _CapturingLlmRunner(this._inner, this._captured);
-  final LlmRunner _inner;
-  final List<String> _captured;
-
-  @override
-  Future<bool> isAvailable() => _inner.isAvailable();
-
-  @override
-  Future<void> warmUp() => _inner.warmUp();
-
-  @override
-  Future<String> generate(String prompt,
-      {required int maxTokens,
-      double temperature = 0.4,
-      Duration? deadline}) {
-    _captured.add(prompt);
-    return _inner.generate(prompt,
-        maxTokens: maxTokens, temperature: temperature, deadline: deadline);
-  }
-
-  @override
-  Stream<String> generateStream(String prompt,
-      {required int maxTokens, double temperature = 0.4}) {
-    _captured.add(prompt);
-    return _inner.generateStream(prompt,
-        maxTokens: maxTokens, temperature: temperature);
-  }
-
-  @override
-  Future<void> dispose() => _inner.dispose();
 }

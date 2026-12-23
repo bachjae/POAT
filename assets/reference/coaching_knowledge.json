@@ -58,7 +58,7 @@
         {"context": "deeper knee bend on the serve increases vertical drive and serve speed", "value": "intermediate players gained measurable serve speed with greater knee flexion", "source": "pmc_knee_serve"}
       ],
       "faults": {
-        "low": {
+        "high": {
           "name": "Too upright / stiff legs (interior angle too large)",
           "looks_like": "Tall, straight-legged stance; little to no leg drive into the shot.",
           "causes": ["Fatigue / laziness late in a session", "Not loading between shots", "Standing tall to 'reach' the ball instead of moving the feet"],
@@ -66,7 +66,7 @@
           "feel": "Brush a low chair with your free hand between shots; stay down through the hit.",
           "drills": ["low_base", "balance_board"]
         },
-        "high": {
+        "low": {
           "name": "Over-squatting (interior angle too small)",
           "looks_like": "Sinking so low the player is slow to rise and loses spring and balance.",
           "causes": ["Mistaking 'low' for 'good' and over-bending", "Slow, heavy legs"],
@@ -425,19 +425,19 @@
       ],
       "faults": {
         "low": {
-          "name": "Racquet head lagging / not extending through",
-          "looks_like": "The racquet trails behind the hand at contact instead of swinging out on the line; contact feels wristy, late and behind the body.",
-          "causes": ["Decelerating the arm into contact", "Flicking the wrist instead of swinging the head through", "Late contact crowding the racquet behind the body"],
-          "fix": "Swing the racquet head out through the line of the shot toward your target - let the head lead, not drag behind the hand.",
-          "feel": "Point the butt at the ball, then send the head out through to the target.",
+          "name": "Racket head too high at contact",
+          "looks_like": "The racket points up at the sky as it meets the ball, so the strings chop down or across it.",
+          "causes": ["Arm bent and tucked in at contact", "Ball met too high or too close to the body"],
+          "fix": "Bring the hand up to the height of the ball so the racket is close to level when it meets it.",
+          "feel": "Hand and racket head reach the ball together.",
           "drills": ["racquet_line", "edge_extension"]
         },
         "high": {
-          "name": "Racquet head flailing / face swinging open",
-          "looks_like": "The head whips past the contact line and the face flings open, ballooning or spraying the shot.",
-          "causes": ["Over-swinging the hand and wrist", "No control of the racquet head through contact"],
-          "fix": "Keep the racquet head controlled through the strike - punch the contact and quiet the wrist.",
-          "feel": "Steady the face through the ball, finish with control.",
+          "name": "Racket head dropped at contact",
+          "looks_like": "The racket hangs down from the wrist as it meets the ball and the ball is scooped.",
+          "causes": ["Loose or collapsed wrist", "Late contact, beside or behind the body", "Legs too straight for a low ball"],
+          "fix": "Keep a firm wrist and bend your knees to get down to the ball, so the racket head stays level with your hand.",
+          "feel": "The racket is a straight extension of your hand, not hanging off it.",
           "drills": ["edge_extension", "shadow_swing"]
         }
       }

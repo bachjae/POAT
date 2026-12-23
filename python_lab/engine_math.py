@@ -114,50 +114,79 @@ def joint_angles(nkp):
     trunk_dx = sho_mid[0] - hip_mid[0]
     trunk_dy = sho_mid[1] - hip_mid[1]
     trunk_tilt = abs(math.degrees(math.atan2(trunk_dx, trunk_dy)))
-    sho_vec = [nkp[R_SHOULDER][0] - nkp[L_SHOULDER][0],
-               nkp[R_SHOULDER][1] - nkp[L_SHOULDER][1]]
-    shoulder_line_deg = math.degrees(math.atan2(sho_vec[1], sho_vec[0]))
-    hip_vec = [nkp[R_HIP][0] - nkp[L_HIP][0], nkp[R_HIP][1] - nkp[L_HIP][1]]
-    hip_line_deg = math.degrees(math.atan2(hip_vec[1], hip_vec[0]))
     return {
         "elbow_angle": _angle_deg(nkp[R_SHOULDER], nkp[R_ELBOW], nkp[R_WRIST]),
         "knee_flexion": _angle_deg(nkp[R_HIP], nkp[R_KNEE], nkp[R_ANKLE]),
         "trunk_tilt": trunk_tilt,
-        "shoulder_line_deg": shoulder_line_deg,
-        "hip_line_deg": hip_line_deg,
         "wrist_x": nkp[R_WRIST][0],
         "wrist_y": nkp[R_WRIST][1],
         "wrist_height": nkp[R_WRIST][1],  # torso units above hip-mid
     }
 
 
+# ------------------------------------------------------------------ Body yaw
+#
+# How far the body has turned about its vertical axis, read from how narrow
+# the shoulders look. The shoulder line is SHOULDER_WIDTH torso lengths long;
+# seen from behind it spans +SHOULDER_WIDTH in x, side-on it collapses to 0 and
+# facing the camera it spans -SHOULDER_WIDTH:
+#
+#     yaw = acos((right_x - left_x) / width)     0 behind, 90 side-on, 180 front
+#
+# Widths are the ~80th percentile over 319 hand-labelled tennis players in
+# COCO (shoulders .76-.89, hips .52-.63 torso lengths).
+SHOULDER_WIDTH = 0.80
+HIP_WIDTH = 0.55
+
+
+def body_yaw(frames, i, left=L_SHOULDER, right=R_SHOULDER, width=SHOULDER_WIDTH,
+             half=2):
+    """Yaw in degrees at frame i, averaged over i +/- half frames."""
+    lo = max(0, i - half)
+    hi = min(len(frames) - 1, i + half)
+    total = 0.0
+    for j in range(lo, hi + 1):
+        kp = frames[j]["kp"]
+        total += kp[right][0] - kp[left][0]
+    c = total / (hi - lo + 1) / width
+    return math.degrees(math.acos(max(-1.0, min(1.0, c))))
+
+
+def body_turn(frames, a, i, left=L_SHOULDER, right=R_SHOULDER,
+              width=SHOULDER_WIDTH):
+    """Signed turn in degrees from frame a to frame i.
+
+    Positive when yaw grew. acos folds at 0 and 180, so a turn that runs
+    through "square to the camera" and out the other side is unfolded.
+    """
+    start = body_yaw(frames, a, left, right, width)
+    end = body_yaw(frames, i, left, right, width)
+    lo, hi = min(start, end), max(start, end)
+    for j in range(a, i + 1):
+        y = body_yaw(frames, j, left, right, width)
+        lo, hi = min(lo, y), max(hi, y)
+    if lo < 25.0 and start - lo > 15.0 and end - lo > 15.0:
+        return -(start + end)
+    if hi > 155.0 and hi - start > 15.0 and hi - end > 15.0:
+        return 360.0 - start - end
+    return end - start
+
+
 # ------------------------------------------------------------------- Racquet
 #
-# MoveNet has no racquet keypoints. A held racquet is, to first order, a rigid
-# extension of the forearm: it leaves the hand at the wrist and continues along
-# the elbow->wrist line. `racquet_pose` returns a 3-point racquet skeleton
-# (handle butt at the hand, throat, frame tip) in the same normalized torso
-# units as the body — derived from the forearm when no optical detector is
-# present, or taken straight from a detector when one is. Everything downstream
-# (metrics, scoring, cues) is identical either way, so bundling a racquet
-# detector model later is a drop-in upgrade. Lengths are torso-relative (the
-# torso, hip-mid->shoulder-mid, is 1.0 after normalization): an adult torso is
-# ~0.5 m and an adult racquet ~0.685 m, so the frame tip sits ~1.35 torso units
-# beyond the hand along the forearm line.
+# The camera's racquet detector gives `[handle, throat, tip]` at contact when it
+# can see the racquet. Racquet metrics are scored ONLY from that reading: on 151
+# labelled tennis photos the detector's shaft direction was within ~4 degrees,
+# while assuming the racquet continues the forearm was ~40 degrees out.
+# `racquet_pose` (that forearm assumption) is kept for judging whether a motion
+# was a swing at all. The torso is 1.0 (~0.5 m) and a racquet is ~0.685 m.
 RACQUET_LEN = 1.35
 RACQUET_THROAT_FRAC = 0.32
 
 
-def racquet_pose(nkp, detected=None):
-    """3-point racquet skeleton [handle, throat, tip] in normalized units.
-
-    detected: optional [[x,y],[x,y],[x,y]] from an optical racquet detector
-    (handle, throat, tip already normalized to torso units); when given it is
-    returned as-is. Otherwise the racquet is estimated as a rigid forearm
-    extension (dominant = right wrist after handedness mirroring).
-    """
-    if detected is not None:
-        return [list(detected[0]), list(detected[1]), list(detected[2])]
+def racquet_pose(nkp):
+    """Forearm-extension guess at [handle, throat, tip] in normalized units
+    (dominant = right wrist after handedness mirroring)."""
     wrist = nkp[R_WRIST]
     elbow = nkp[R_ELBOW]
     dx, dy = wrist[0] - elbow[0], wrist[1] - elbow[1]
@@ -185,29 +214,23 @@ def racquet_angle_deg(pose):
     return abs(math.degrees(math.atan2(sx, sy)))
 
 
-def racquet_metrics_at(nkp, detected=None):
-    """Racquet metric values at a single normalized frame."""
-    pose = racquet_pose(nkp, detected)
-    return {
-        "racquet_angle": racquet_angle_deg(pose),
-        "racquet_height": pose[2][1],  # frame-tip height above hip-mid
-        "racquet_tip_x": pose[2][0],
-    }
+# A racquet pointing at the camera projects to a stub whose angle is noise.
+MIN_VISIBLE_SHAFT = 0.6
 
 
-def racquet_confidence(frames, shot, phases, detected_presence=None):
-    """How sure we are a racquet was actually swung (0..1).
+def with_racquet(measured, racquet):
+    """Copy of `measured` with contact metrics from a detected racquet."""
+    out = {phase: dict(v) for phase, v in measured.items()}
+    if _dist(racquet[0], racquet[2]) >= MIN_VISIBLE_SHAFT:
+        out["contact"]["racquet_angle"] = racquet_angle_deg(racquet)
+    out["contact"]["racquet_height"] = racquet[2][1]
+    return out
 
-    detected_presence: optional mean per-frame presence score from an optical
-    detector over the swing window — authoritative when present. Without a
-    detector we fall back to a pose-only plausibility: a genuine stroke sweeps
-    the (estimated) racquet head through a long arc with an extending arm,
-    whereas an empty-hand gesture keeps the hand near the body. This DOES NOT
-    fully replace an object detector (it cannot see whether a racquet exists),
-    but it lets the coach hedge instead of confidently mis-coaching a non-shot.
-    """
-    if detected_presence is not None:
-        return max(0.0, min(1.0, detected_presence))
+
+def racquet_confidence(frames, shot):
+    """How plausible it is, from the arm alone, that this was a racquet swing
+    (0..1). A stroke sweeps the hand through a long arc with an extending arm;
+    a gesture keeps the hand near the body."""
     s, e, p = shot["start"], shot["end"], shot["peak"]
     tip_path = 0.0
     prev = racquet_pose(frames[s]["kp"])[2]
@@ -240,7 +263,7 @@ def wrist_speeds(frames):
     return speeds
 
 
-def validate_shot_window(frames, shot, speeds):
+def validate_shot_window(frames, shot, speeds, needs_follow_through=True):
     """Kinematic sanity gates over a candidate swing window (SPEC §6).
 
     Rejects tracking glitches without rejecting real swings. The window span
@@ -250,7 +273,8 @@ def validate_shot_window(frames, shot, speeds):
     follow-throughs are routinely FASTER than the windup (ratio > 1).
     1. Wall-clock span must be 400–4000 ms.
     2. Apex shape: speed at peak±3 frames must drop below 85% of the peak.
-    3. Post/pre mean-speed ratio must stay within [0.05, 5.0].
+    3. Post/pre mean-speed ratio must stay within [0.05, 5.0] (only once the
+       follow-through is in the buffer).
     """
     s, p, e = shot["start"], shot["peak"], shot["end"]
     duration_ms = frames[e]["t"] - frames[s]["t"]
@@ -263,6 +287,8 @@ def validate_shot_window(frames, shot, speeds):
     right = min(e, p + 3)
     if speeds[left] >= 0.85 * peak_speed or speeds[right] >= 0.85 * peak_speed:
         return False
+    if not needs_follow_through:
+        return True
     pre = speeds[s:p]
     post = speeds[p + 1:e + 1]
     if pre and post and sum(pre) > 0:
@@ -272,7 +298,8 @@ def validate_shot_window(frames, shot, speeds):
     return True
 
 
-def detect_shots(frames, base_threshold=6.0, window=45, min_gap=30):
+def detect_shots(frames, base_threshold=6.0, window=45, min_gap=30,
+                 needs_follow_through=True):
     """Find swing events: wrist-speed peaks above an adaptive threshold.
 
     frames: list of {"t": ms, "kp": normalized 17x[x,y]} (already normalized,
@@ -301,60 +328,72 @@ def detect_shots(frames, base_threshold=6.0, window=45, min_gap=30):
             shots.append({"peak": i, "start": max(0, i - window),
                           "end": min(n - 1, i + window), "peak_speed": speeds[i]})
         i += 1
-    return [sh for sh in shots if validate_shot_window(frames, sh, speeds)]
+    return [sh for sh in shots
+            if validate_shot_window(frames, sh, speeds, needs_follow_through)]
 
 
-def _chirality_sign(frames, s, p):
-    """In-frame chirality of the player: +1 when the dominant (right, after
-    handedness mirroring) shoulder sits on the +x side — the engine's reference
-    orientation, equivalent to viewing the player from behind — and -1 when the
-    player is horizontally flipped in frame, as they are when facing the camera.
+def _clamp1(v):
+    return max(-1.0, min(1.0, v))
 
-    Forehand/backhand loads on the dominant side, so the wrist-x sign only reads
-    correctly once this flip is folded out; otherwise a player facing the camera
-    has every forehand reported as a backhand. Averaged over prep->contact so a
-    single jittered shoulder keypoint can't flip the sign. This is +1 for all the
-    reference-chirality synthetic fixtures, so it only corrects real footage.
+
+def classify_shot(frames, shot, allowed=()):
+    """Stroke label and confidence (0..1). Frames normalized, dominant = right.
+
+    allowed: strokes the player said they are practising (empty = any). With
+    one entry there is nothing to decide.
+
+    Serve:  both wrists above the shoulders before contact, hit overhead.
+    Volley: short hand path and little body turn.
+    Forehand/backhand, from three signs that fail in different camera views:
+      turn  - a right-hander's forehand coils clockwise. Seen from the side
+              that opens or closes the shoulders depending on which way the
+              player faces in the image. Blind from straight behind/in front.
+      side  - which side of the body the hand loads on. Blind from the side.
+      hands - on a backhand the free hand stays on the racquet.
     """
-    total = 0.0
-    for i in range(s, p + 1):
-        kp = frames[i]["kp"]
-        total += kp[R_SHOULDER][0] - kp[L_SHOULDER][0]
-    return 1.0 if total >= 0.0 else -1.0
+    if len(allowed) == 1:
+        return allowed[0], 1.0
 
+    def ok(stroke):
+        return not allowed or stroke in allowed
 
-def classify_shot(frames, shot):
-    """SPEC §6 decision rules. frames normalized + mirrored (dominant = right).
-
-    Serve: both wrists above shoulders in the pre-peak window AND overhead
-           wrist peak (wrist above nose level at peak).
-    Volley: short swing arc (low backswing amplitude).
-    Forehand vs backhand: wrist x relative to body at backswing — forehand
-    loads on the dominant (+x) side, backhand crosses to the off side — after
-    correcting for the player's in-frame chirality (see _chirality_sign) so the
-    rule holds whether the player faces toward or away from the camera.
-    """
-    s, p, e = shot["start"], shot["peak"], shot["end"]
+    s, p = shot["start"], shot["peak"]
     peak_kp = frames[p]["kp"]
-    both_up = False
+    both_up = 0
     for i in range(s, p + 1):
         kp = frames[i]["kp"]
         if (kp[L_WRIST][1] > kp[L_SHOULDER][1] and kp[R_WRIST][1] > kp[R_SHOULDER][1]):
-            both_up = True
-            break
-    overhead = peak_kp[R_WRIST][1] > peak_kp[NOSE][1]
-    if both_up and overhead:
-        return "serve"
+            both_up += 1
+    if ok("serve") and both_up > 0 and peak_kp[R_WRIST][1] > peak_kp[NOSE][1]:
+        return "serve", min(1.0, 0.4 + both_up / 10.0)
 
-    min_x = min(frames[i]["kp"][R_WRIST][0] for i in range(s, p + 1))
-    max_x = max(frames[i]["kp"][R_WRIST][0] for i in range(s, p + 1))
-    amplitude = max_x - min_x
-    if amplitude < 0.9:
-        return "volley"
+    bw = backswing_frame(frames, s, p)
+    turn = body_turn(frames, s, bw)
+    if ok("volley"):
+        xs = [frames[i]["kp"][R_WRIST][0] for i in range(s, p + 1)]
+        ys = [frames[i]["kp"][R_WRIST][1] for i in range(s, p + 1)]
+        reach = _dist([min(xs), min(ys)], [max(xs), max(ys)])
+        if (reach < 1.0 and abs(turn) < 55.0) or not (ok("forehand") or ok("backhand")):
+            return "volley", max(0.1, min(1.0, (0.85 - reach) / 0.35))
+    if not ok("backhand"):
+        return "forehand", 0.6
+    if not ok("forehand"):
+        return "backhand", 0.6
 
-    backswing_i = backswing_frame(frames, s, p)
-    bw_x = frames[backswing_i]["kp"][R_WRIST][0] * _chirality_sign(frames, s, p)
-    return "forehand" if bw_x >= 0.0 else "backhand"
+    start_yaw = math.radians(body_yaw(frames, s))
+    facing = 0.0
+    for i in range(s, min(p, s + 4) + 1):
+        kp = frames[i]["kp"]
+        facing += kp[NOSE][0] - (kp[L_SHOULDER][0] + kp[R_SHOULDER][0]) / 2.0
+    turn_sign = 1.0 if facing >= 0.0 else -1.0
+    square = math.cos(start_yaw)
+    side_sign = 1.0 if square >= 0.0 else -1.0
+    kp = frames[bw]["kp"]
+    turn_ev = _clamp1(turn * turn_sign / 45.0) * math.sin(start_yaw)
+    side_ev = _clamp1(kp[R_WRIST][0] * side_sign / 0.6) * abs(square)
+    hands_ev = _clamp1((_dist(kp[L_WRIST], kp[R_WRIST]) - 0.45) / 0.45)
+    score = turn_ev + side_ev + 0.6 * hands_ev
+    return ("forehand" if score >= 0.0 else "backhand"), min(1.0, abs(score))
 
 
 # ----------------------------------------------------------- Phase segmenter
@@ -380,43 +419,21 @@ def backswing_frame(frames, start, peak):
     return best_i
 
 
-def _smoothed_shoulder_deg(frames, i, half=2):
-    """Mean shoulder-line angle over a centered window — damps keypoint
-    jitter so prep-onset detection doesn't fire on noise."""
-    lo = max(0, i - half)
-    hi = min(len(frames) - 1, i + half)
-    total = 0.0
-    base = None
-    count = 0
-    for j in range(lo, hi + 1):
-        a = joint_angles(frames[j]["kp"])["shoulder_line_deg"]
-        if base is None:
-            base = a
-        diff = a - base
-        while diff > 180.0:
-            diff -= 360.0
-        while diff < -180.0:
-            diff += 360.0
-        total += base + diff
-        count += 1
-    return total / count
+# Below this the shoulders did not really turn, so "when did the turn start"
+# has no answer.
+MIN_TURN_DEG = 20.0
 
 
-def trunk_rotation_speed(frames, i):
-    """Smoothed shoulder-line angular speed (deg/s) at frame i."""
-    if i == 0:
-        return 0.0
-    a = _smoothed_shoulder_deg(frames, i - 1)
-    b = _smoothed_shoulder_deg(frames, i)
-    diff = b - a
-    while diff > 180.0:
-        diff -= 360.0
-    while diff < -180.0:
-        diff += 360.0
-    dt = (frames[i]["t"] - frames[i - 1]["t"]) / 1000.0
-    if dt <= 0:
-        return 0.0
-    return abs(diff) / dt
+def turn_onset(frames, start, backswing):
+    """Frame where the shoulders start turning towards the backswing: the last
+    one still within a fifth of the final turn. None without a clear turn."""
+    total = abs(body_turn(frames, start, backswing))
+    if total < MIN_TURN_DEG:
+        return None
+    for i in range(backswing, start, -1):
+        if abs(body_turn(frames, start, i)) < 0.2 * total:
+            return i
+    return start
 
 
 def serve_backswing_frame(frames, start, peak):
@@ -441,21 +458,15 @@ def serve_backswing_frame(frames, start, peak):
     return best_i
 
 
-def segment_phases(frames, shot, stroke="forehand", trunk_speed_threshold=90.0):
+def segment_phases(frames, shot, stroke="forehand"):
     """Boundary events per SPEC §7. Returns frame indices."""
     s, p, e = shot["start"], shot["peak"], shot["end"]
     if stroke == "serve":
         bw = serve_backswing_frame(frames, s, p)
     else:
         bw = backswing_frame(frames, s, p)
-    # Prep onset: two consecutive frames of sustained trunk rotation, so a
-    # single noisy frame can't trigger it.
-    prep = bw
-    for i in range(s, bw):
-        if (trunk_rotation_speed(frames, i) > trunk_speed_threshold
-                and trunk_rotation_speed(frames, i + 1) > trunk_speed_threshold):
-            prep = i
-            break
+    # Servers start side-on, so a serve has no turn to time.
+    prep = None if stroke == "serve" else turn_onset(frames, s, bw)
     speeds = wrist_speeds(frames)
     peak_speed = speeds[p]
     follow_end = e
@@ -482,77 +493,66 @@ def segment_phases(frames, shot, stroke="forehand", trunk_speed_threshold=90.0):
             if div > max_div:
                 max_div = div
                 toss_frame = i
-    return {"prep": prep, "backswing": bw, "contact": p,
+    return {"address": s, "prep": prep, "backswing": bw, "contact": p,
             "follow_end": follow_end, "toss_frame": toss_frame}
 
 
 # ----------------------------------------------------------------- Scoring
 
-def measure_metrics(frames, phases, address_angles):
-    """Measured values per phase used by the scorer. address_angles = joint
-    angles at shot address (window start) for turn deltas.
-
-    Preparation-phase quality is the LOADED position, so its metrics are
-    measured at the backswing frame; the prep onset index feeds timing only.
+def deepest_knee_bend(frames, start, end):
+    """Smallest hitting-side knee angle on the way to contact, over 3-frame
+    means. Knees bend towards wherever the hips face, so a single camera only
+    sees the bend for part of the swing; taking the deepest moment means
+    "bend your knees" is said only when the legs stayed straight throughout.
     """
-    def ang(i):
-        return joint_angles(frames[i]["kp"])
+    knees = [joint_angles(frames[i]["kp"])["knee_flexion"]
+             for i in range(start, end + 1)]
+    if len(knees) < 3:
+        return min(knees)
+    return min((knees[i - 1] + knees[i] + knees[i + 1]) / 3.0
+               for i in range(1, len(knees) - 1))
 
-    bw_a = ang(phases["backswing"])
-    prep_a = bw_a
-    ct_a = ang(phases["contact"])
-    ft_a = ang(phases["follow_end"])
 
-    def turn(a):
-        diff = a["shoulder_line_deg"] - address_angles["shoulder_line_deg"]
-        while diff > 180.0:
-            diff -= 360.0
-        while diff < -180.0:
-            diff += 360.0
-        return abs(diff)
+def measure_metrics(frames, phases):
+    """Measured values per phase used by the scorer. A value that this swing
+    or this camera can't give is left out rather than guessed.
 
-    def hip_turn(a):
-        diff = a["hip_line_deg"] - address_angles["hip_line_deg"]
-        while diff > 180.0:
-            diff -= 360.0
-        while diff < -180.0:
-            diff += 360.0
-        return abs(diff)
-
-    prep_ms = frames[phases["contact"]]["t"] - frames[phases["prep"]]["t"]
-    # Racquet skeleton at the backswing and contact frames (forearm-extension
-    # estimate unless an optical detector overrode it upstream). `racquet_drop`
-    # is the frame-tip height at the backswing/racket-drop frame (lower = the
-    # head has dropped deeper behind the player), `racquet_angle` the shaft
-    # orientation at contact, `racquet_height` the tip reach at contact.
-    bw_rk = racquet_metrics_at(frames[phases["backswing"]]["kp"])
-    ct_rk = racquet_metrics_at(frames[phases["contact"]]["kp"])
+    Preparation quality is the LOADED position, so it is measured at the
+    backswing frame; the prep onset index feeds timing only.
+    """
+    a, bw, ct = phases["address"], phases["backswing"], phases["contact"]
+    bw_a = joint_angles(frames[bw]["kp"])
+    ct_a = joint_angles(frames[ct]["kp"])
+    ft_a = joint_angles(frames[phases["follow_end"]]["kp"])
+    turn = abs(body_turn(frames, a, bw))
+    hip_turn = abs(body_turn(frames, a, bw, L_HIP, R_HIP, HIP_WIDTH))
+    # The hand moves forward from backswing to contact, which says which way
+    # "in front" points in the image.
+    forward = 1.0 if ct_a["wrist_x"] >= bw_a["wrist_x"] else -1.0
     result = {
         "preparation": {
-            "shoulder_turn": turn(prep_a),
-            "knee_flexion": prep_a["knee_flexion"],
-            "trunk_tilt": prep_a["trunk_tilt"],
+            "shoulder_turn": turn,
+            "knee_flexion": deepest_knee_bend(frames, a, ct),
+            "trunk_tilt": bw_a["trunk_tilt"],
         },
         "backswing": {
             "elbow_angle": bw_a["elbow_angle"],
-            "hip_shoulder_sep": abs(turn(bw_a) - hip_turn(bw_a)),
-            "shoulder_turn": turn(bw_a),
-            "racquet_drop": bw_rk["racquet_height"],
+            "hip_shoulder_sep": abs(turn - hip_turn),
+            "shoulder_turn": turn,
         },
         "contact": {
             "elbow_angle": ct_a["elbow_angle"],
-            "contact_in_front": ct_a["wrist_x"],
-            "knee_flexion": ct_a["knee_flexion"],
+            "contact_in_front": ct_a["wrist_x"] * forward,
             "contact_height": ct_a["wrist_height"],
-            "racquet_angle": ct_rk["racquet_angle"],
-            "racquet_height": ct_rk["racquet_height"],
         },
         "follow_through": {
             "wrist_finish_height": ft_a["wrist_height"],
             "trunk_tilt": ft_a["trunk_tilt"],
         },
-        "timing": {"prep_before_contact_ms": float(prep_ms)},
     }
+    if phases["prep"] is not None:
+        result["timing"] = {"prep_before_contact_ms": float(
+            frames[ct]["t"] - frames[phases["prep"]]["t"])}
     # Serve toss metrics: measured at the bimanual divergence peak frame.
     if phases.get("toss_frame") is not None:
         tf = phases["toss_frame"]

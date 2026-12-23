@@ -195,7 +195,7 @@ class SessionRepository {
             SettingsCompanion.insert(key: key, value: value),
           );
 
-  /// Top deviation frequencies across all shots of [stroke].
+  /// How often each fault shows up across all shots of [stroke].
   /// Returns up to [limit] entries sorted by frequency descending.
   Future<List<({String deviationId, double frequency})>> metricTrendFor(
       String stroke, {
@@ -206,8 +206,8 @@ class SessionRepository {
     if (allShots.isEmpty) return [];
     final counts = <String, int>{};
     for (final r in allShots) {
-      if (r.topDeviationId != null) {
-        counts[r.topDeviationId!] = (counts[r.topDeviationId!] ?? 0) + 1;
+      for (final id in _faultsOf(r)) {
+        counts[id] = (counts[id] ?? 0) + 1;
       }
     }
     final total = allShots.length;
@@ -327,14 +327,23 @@ class SessionRepository {
         .write(const GoalsCompanion(active: Value(false)));
   }
 
-  /// Fraction of shots for [stroke] where [metricId] was the top deviation.
+  /// Fraction of shots for [stroke] that missed on [metricId].
   Future<double?> goalCurrentRate(String metricId, String stroke) async {
     final shots = await (db.select(db.shotStats)
           ..where((s) => s.stroke.equals(stroke)))
         .get();
     if (shots.isEmpty) return null;
-    final matched =
-        shots.where((s) => s.topDeviationId == metricId).length;
-    return matched / shots.length;
+    final missed = shots.where((s) => _faultsOf(s).contains(metricId)).length;
+    return missed / shots.length;
+  }
+
+  /// Every fault on a shot. Rows from before all faults were stored only
+  /// have the worst one.
+  static Set<String> _faultsOf(ShotStat shot) {
+    final all = {
+      for (final d in jsonDecode(shot.deviations) as List)
+        (d as Map<String, dynamic>)['id'] as String,
+    };
+    return all.isEmpty ? {?shot.topDeviationId} : all;
   }
 }

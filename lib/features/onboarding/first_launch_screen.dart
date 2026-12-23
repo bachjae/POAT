@@ -72,39 +72,52 @@ class _FirstLaunchScreenState extends ConsumerState<FirstLaunchScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 32),
-              const RallyArc(width: 140, height: 44),
-              const SizedBox(height: 24),
-              const Text('MEET YOUR\nCOACH', style: RcType.display),
-              const SizedBox(height: 20),
-              const Text(
-                "RallyCoach's brain is already on your phone — it shipped "
-                'inside the app. One quick setup now, then it works '
-                'anywhere. No wifi, no cloud, forever. Nothing you do is '
-                'ever uploaded.',
-                style: RcType.body,
+              Expanded(
+                child: ListView(
+                  children: [
+                    const SizedBox(height: 32),
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: RallyArc(width: 140, height: 44),
+                    ),
+                    const SizedBox(height: 24),
+                    const Text(
+                      'A coach that\ntalks between\nshots',
+                      style: RcType.display,
+                    ),
+                    const SizedBox(height: 20),
+                    const Text(
+                      'Prop your phone beside the court and hit. After each shot '
+                      'you hear one short correction. It all runs on this phone: '
+                      'no wifi, no account, no uploads.',
+                      style: RcType.body,
+                    ),
+                  ],
+                ),
               ),
-              const Spacer(),
               if (liteOnly) ...[
-                const Text('LITE MODE', style: RcType.heading),
+                const Text('Ready to go', style: RcType.heading),
                 const SizedBox(height: 8),
                 const Text(
-                  'This build runs the rules-only coach. Every drill, cue '
-                  'and summary still works — fully offline.',
+                  'This version has no chat model on board. Live corrections, '
+                  'drills and summaries all work without it.',
                   style: RcType.bodyDim,
                 ),
               ] else if (_error != null) ...[
-                Text(_error!,
-                    style: RcType.body.copyWith(color: RcColors.clay)),
+                Text(
+                  _error!,
+                  style: RcType.body.copyWith(color: RcColors.clay),
+                ),
               ] else ...[
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(ready ? 'BRAIN READY' : 'GEMMA COACH BRAIN',
-                        style: RcType.stat.copyWith(
-                            color: ready
-                                ? RcColors.ballText
-                                : RcColors.lineDim)),
+                    Text(
+                      ready ? 'Coach ready' : 'Unpacking your coach',
+                      style: RcType.stat.copyWith(
+                        color: ready ? RcColors.ballText : RcColors.lineDim,
+                      ),
+                    ),
                     StatText(value: '${(_progress * 100).round()}%'),
                   ],
                 ),
@@ -115,8 +128,7 @@ class _FirstLaunchScreenState extends ConsumerState<FirstLaunchScreen> {
                     value: ready ? 1.0 : _progress,
                     minHeight: 4,
                     backgroundColor: RcColors.net,
-                    valueColor:
-                        const AlwaysStoppedAnimation(RcColors.ball),
+                    valueColor: const AlwaysStoppedAnimation(RcColors.ball),
                   ),
                 ),
               ],

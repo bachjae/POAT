@@ -45,6 +45,9 @@ import os
 OUT_DIR = os.path.join(os.path.dirname(__file__), "..", "assets", "reference")
 
 ALL_VIEWS = ["side_left", "side_right", "front", "back", "diagonal_left", "diagonal_right"]
+SIDE = ["side_left", "side_right"]
+# Knee bend and contact depth happen towards the net, so they vanish when the
+# camera looks along the court.
 SIDE_DIAG = ["side_left", "side_right", "diagonal_left", "diagonal_right"]
 
 
@@ -80,144 +83,118 @@ def scale_ranges(phases, widen):
     return out
 
 
-# ---- Forehand (intermediate baseline; Elliott 2006, USPTA stroke standards) ----
+# Bands are where good players sit, with room for one-camera error: joint angles
+# are read from a flat image, so they are wider than the lab figures they are
+# centred on. Beginner tiers widen them further.
+
+# ---- Forehand: racket arm anywhere from the double bend (~120) to the straight
+# arm (~170) at contact; shoulders past side-on, 25-35 deg ahead of the hips [S5].
 FOREHAND_PHASES = {
     "preparation": {
         "metrics": [
-            m("shoulder_turn", [70, 110], 0.30, ALL_VIEWS,
-              "turn those shoulders earlier and fuller",
-              "shorten the shoulder turn a touch"),
-            m("knee_flexion", [120, 150], 0.20, ALL_VIEWS,
-              "sit lower into your legs",
-              "stay a bit taller through prep"),
-            m("trunk_tilt", [0, 15], 0.10, ALL_VIEWS,
-              "stand a little more upright",
-              "lean into the court slightly"),
+            m("shoulder_turn", [60, 130], 0.35, ALL_VIEWS,
+              "earlier turn", "shorter turn", 50),
+            m("knee_flexion", [60, 158], 0.20, SIDE_DIAG,
+              "stand taller", "bend your knees", 20),
+            m("trunk_tilt", [0, 20], 0.10, ALL_VIEWS,
+              "stay balanced", "stay upright", 20),
         ]
     },
     "backswing": {
         "metrics": [
-            m("elbow_angle", [90, 140], 0.20, ALL_VIEWS,
-              "let the arm relax back further",
-              "keep the takeback more compact"),
-            # X-factor groundstroke separation ~25-30 deg [S5]; band centred
-            # there with tier-scaled width (front/back views only — the
-            # rotation collapses in side projection).
-            m("hip_shoulder_sep", [15, 40], 0.25, ["front", "back"],
-              "coil hips and shoulders together more",
-              "ease the coil — you're over-rotating"),
+            m("elbow_angle", [90, 165], 0.10, ALL_VIEWS,
+              "give the arm space", "relax the arm", 40),
+            m("hip_shoulder_sep", [10, 45], 0.10, ["front", "back"],
+              "shoulders past hips", "less twist"),
         ]
     },
     "contact": {
         "metrics": [
-            m("elbow_angle", [120, 155], 0.30, ALL_VIEWS,
-              "extend through contact — arm's too bent",
-              "soften the elbow slightly at contact"),
-            m("contact_in_front", [0.15, 0.60], 0.30, SIDE_DIAG,
-              "meet the ball further out in front",
-              "let the ball come to you a touch"),
-            m("knee_flexion", [130, 160], 0.15, ALL_VIEWS,
-              "drive up from the legs at contact",
-              "stay grounded through the hit"),
+            m("elbow_angle", [110, 175], 0.30, ALL_VIEWS,
+              "reach out more", "soften the elbow", 45),
+            m("contact_in_front", [0.35, 1.1], 0.35, SIDE,
+              "hit it earlier", "let it come", 0.6),
         ]
     },
     "follow_through": {
         "metrics": [
-            m("wrist_finish_height", [0.9, 1.8], 0.25, ALL_VIEWS,
-              "finish higher — over the shoulder",
-              "relax the finish, let it wrap"),
-            m("trunk_tilt", [0, 20], 0.10, ALL_VIEWS,
-              "stay balanced — don't fall away",
-              "stay balanced — don't fall away"),
+            m("wrist_finish_height", [0.7, 1.9], 0.20, ALL_VIEWS,
+              "finish higher", "relax the finish", 0.7),
+            m("trunk_tilt", [0, 25], 0.10, ALL_VIEWS,
+              "stay balanced", "stay balanced", 20),
         ]
     },
 }
 
 # ---- Backhand (1H/2H; contact-in-front & coil per [S4], [S5]) ----
-# Contact band is generous to span both the further-in-front one-hander
-# (~0.59 m) and the closer two-hander (~0.40 m), which a 2D side view cannot
-# tell apart. Hitting-arm elbow runs straighter than the forehand at contact.
+# One-handers meet the ball further in front (~0.59 m vs ~0.40 m) with a nearly
+# straight arm (~164 deg); two-handers keep more bend. One band spans both.
 BACKHAND_PHASES = {
     "preparation": {
         "metrics": [
-            m("shoulder_turn", [80, 120], 0.30, ALL_VIEWS,
-              "bigger shoulder turn — show your back",
-              "shorten the shoulder turn a touch"),
-            m("knee_flexion", [120, 150], 0.20, ALL_VIEWS,
-              "sit lower into your legs",
-              "stay a bit taller through prep"),
+            m("shoulder_turn", [70, 145], 0.35, ALL_VIEWS,
+              "show your back", "shorter turn", 50),
+            m("knee_flexion", [60, 158], 0.20, SIDE_DIAG,
+              "stand taller", "bend your knees", 20),
         ]
     },
     "backswing": {
         "metrics": [
-            m("elbow_angle", [120, 165], 0.25, ALL_VIEWS,
-              "set a straighter hitting arm early",
-              "soften the arm in the takeback"),
-            m("hip_shoulder_sep", [15, 40], 0.20, ["front", "back"],
-              "coil hips and shoulders together more",
-              "ease the coil — you're over-rotating"),
+            m("elbow_angle", [105, 178], 0.10, ALL_VIEWS,
+              "straighter arm back", "relax the arm", 40),
+            m("hip_shoulder_sep", [10, 45], 0.10, ["front", "back"],
+              "shoulders past hips", "less twist"),
         ]
     },
     "contact": {
         "metrics": [
-            m("elbow_angle", [140, 175], 0.30, ALL_VIEWS,
-              "straighten the arm through contact",
-              "keep a touch of give in the elbow"),
-            m("contact_in_front", [0.20, 0.70], 0.30, SIDE_DIAG,
-              "meet the ball further out in front",
-              "let the ball come to you a touch"),
+            m("elbow_angle", [120, 178], 0.30, ALL_VIEWS,
+              "extend through it", "soften the elbow", 45),
+            m("contact_in_front", [0.35, 1.2], 0.35, SIDE,
+              "hit it earlier", "let it come", 0.6),
         ]
     },
     "follow_through": {
         "metrics": [
-            m("wrist_finish_height", [0.8, 1.7], 0.25, ALL_VIEWS,
-              "extend the finish up and through",
-              "relax the finish"),
+            m("wrist_finish_height", [0.7, 1.9], 0.20, ALL_VIEWS,
+              "finish higher", "relax the finish", 0.7),
         ]
     },
 }
 
 # ---- Serve (8-stage model [S1]; angles from meta-analysis [S2], [S6]) ----
-# Trophy = fully loaded: deep knee bend (front-knee flexion ~64.5 deg ==
-# ~115 deg interior, inside the [105,140] prep band) and lowest elbow. Impact
-# reaches toward extension (elbow flexion ~30 deg == ~150 deg interior) at
-# ~100-110 deg arm abduction (the contact_height band).
+# Elite figures: trophy knee flexion 64.5 +/- 9.7 deg (front) and 67.4 +/- 16.4
+# (back), i.e. 113-115 interior; trophy trunk lean 25.0 +/- 7.1; at impact elbow
+# flexion 30.1 +/- 15.9 (150 interior) and shoulder elevation 110.7 +/- 16.9,
+# which puts the hand ~1.8 torso lengths above the hips.
+# Servers start side-on, so shoulder turn and its timing are not scored.
 SERVE_PHASES = {
     "preparation": {
         "metrics": [
-            m("knee_flexion", [105, 140], 0.30, ALL_VIEWS,
-              "deeper knee bend before you launch",
-              "less knee bend — stay springy"),
-            m("trunk_tilt", [0, 30], 0.15, ALL_VIEWS,
-              "tilt up into the toss more",
-              "keep the tilt under control"),
+            m("knee_flexion", [60, 140], 0.35, SIDE_DIAG,
+              "stand taller", "load the legs", 30),
+            m("trunk_tilt", [0, 40], 0.10, ALL_VIEWS,
+              "tilt up more", "stay balanced", 20),
         ]
     },
     "backswing": {
         "metrics": [
-            m("elbow_angle", [70, 110], 0.30, ALL_VIEWS,
-              "drop the racket head deeper",
-              "keep the trophy elbow compact"),
-            m("shoulder_turn", [60, 100], 0.20, ALL_VIEWS,
-              "turn the shoulders away more in the trophy",
-              "ease the shoulder coil"),
+            m("elbow_angle", [50, 115], 0.20, ALL_VIEWS,
+              "open the elbow a bit", "bend the elbow more", 40),
         ]
     },
     "contact": {
         "metrics": [
-            m("elbow_angle", [150, 180], 0.35, ALL_VIEWS,
-              "reach up — full extension at contact",
-              "reach up — full extension at contact"),
-            m("contact_height", [1.9, 2.6], 0.25, ALL_VIEWS,
-              "contact higher — stretch for it",
-              "let contact settle a touch lower"),
+            m("elbow_angle", [134, 180], 0.35, ALL_VIEWS,
+              "reach up", "reach up", 45),
+            m("contact_height", [1.6, 2.4], 0.30, ALL_VIEWS,
+              "hit it higher", "don't overreach", 0.5),
         ]
     },
     "follow_through": {
         "metrics": [
-            m("trunk_tilt", [0, 40], 0.20, ALL_VIEWS,
-              "drive the chest through the court",
-              "stay tall through the finish"),
+            m("trunk_tilt", [0, 50], 0.10, ALL_VIEWS,
+              "chest through", "stay balanced", 20),
         ]
     },
 }
@@ -226,29 +203,24 @@ SERVE_PHASES = {
 VOLLEY_PHASES = {
     "preparation": {
         "metrics": [
-            m("knee_flexion", [120, 155], 0.30, ALL_VIEWS,
-              "lower base — bend the knees at net",
-              "stay a touch taller"),
-            m("shoulder_turn", [20, 60], 0.25, ALL_VIEWS,
-              "small unit turn — set the shoulders",
-              "less turn — volleys are compact"),
+            m("knee_flexion", [60, 160], 0.25, SIDE_DIAG,
+              "stand taller", "bend your knees", 20),
+            m("shoulder_turn", [15, 75], 0.20, SIDE,
+              "turn the shoulders", "less turn", 40),
         ]
     },
     "contact": {
         "metrics": [
-            m("elbow_angle", [120, 160], 0.30, ALL_VIEWS,
-              "firmer arm — punch through the volley",
-              "soften slightly, don't lock out"),
-            m("contact_in_front", [0.25, 0.80], 0.35, SIDE_DIAG,
-              "take it earlier, out in front",
-              "let it come to you a touch"),
+            m("elbow_angle", [105, 172], 0.30, ALL_VIEWS,
+              "reach out more", "soften the elbow", 45),
+            m("contact_in_front", [0.40, 1.2], 0.40, SIDE,
+              "hit it earlier", "let it come", 0.6),
         ]
     },
     "follow_through": {
         "metrics": [
-            m("wrist_finish_height", [0.6, 1.4], 0.20, ALL_VIEWS,
-              "hold the finish — no big swing",
-              "shorten the follow-through, it's a punch"),
+            m("wrist_finish_height", [0.3, 1.3], 0.10, ALL_VIEWS,
+              "hold the finish", "shorter finish", 0.6),
         ]
     },
 }
@@ -271,7 +243,7 @@ FOOTWORK_WINDOW_METRICS = [
 TIMING = {
     "forehand": {"prep_before_contact_ms": [600, 1200]},
     "backhand": {"prep_before_contact_ms": [600, 1200]},
-    "serve": {"prep_before_contact_ms": [800, 1600]},
+    "serve": {},
     "volley": {"prep_before_contact_ms": [250, 700]},
 }
 
@@ -289,46 +261,23 @@ SERVE_TOSS_BY_TIER = {
 }
 
 
-# ---- Racquet metrics (the second tracker; SPEC §5a) -----------------------
-# Measured from the racquet skeleton (handle->throat->tip). With no optical
-# detector bundled the racquet is estimated as a rigid forearm extension, so
-# `racquet_angle` (shaft angle from vertical at contact) and `racquet_height`
-# (frame-tip reach at contact) read the racquet-ARM line, not the racquet-face
-# twist (which is documented as detector-only / not pose-sensible). Bands are
-# calibrated to the extended, on-line racquet position each stroke wants and
-# kept tier-independent (the estimate isn't precise enough to justify
-# tier-tightening) and low-weight, so the racquet refines a shot's score and
-# cues without ever outvoting the body metrics. Appended after scale_ranges.
+# ---- Racquet metrics (SPEC 5a) ---------------------------------------------
+# Scored only when the camera's racquet detector saw the racquet at contact.
+# racquet_angle is the shaft against vertical: 0 = head straight up, 90 = level,
+# 180 = head hanging down. Groundstrokes meet the ball with the shaft near level
+# and the head slightly below or above the hand depending on ball height;
+# volleys keep the head up; serves reach near vertical. Tier-independent.
+LEVEL = ("racket head down", "racket head up")
 RACQUET_BY_STROKE = {
-    "forehand": {
-        "contact": [
-            m("racquet_angle", [150, 180], 0.12, SIDE_DIAG,
-              "let the racquet extend through the line of the shot",
-              "control the racquet head — don't fling it past contact"),
-        ],
-    },
-    "backhand": {
-        "contact": [
-            m("racquet_angle", [140, 180], 0.12, SIDE_DIAG,
-              "drive the racquet straight through the contact line",
-              "keep the racquet head controlled through the hit"),
-        ],
-    },
-    "volley": {
-        "contact": [
-            m("racquet_angle", [115, 180], 0.12, SIDE_DIAG,
-              "firm racquet face — punch it through, no droop",
-              "steady the face — it's a block, not a flick"),
-        ],
-    },
+    "forehand": {"contact": [m("racquet_angle", [55, 130], 0.15, ALL_VIEWS, *LEVEL, 35)]},
+    "backhand": {"contact": [m("racquet_angle", [55, 130], 0.15, ALL_VIEWS, *LEVEL, 35)]},
+    "volley": {"contact": [m("racquet_angle", [0, 95], 0.25, ALL_VIEWS, *LEVEL, 30)]},
     "serve": {
         "contact": [
-            m("racquet_angle", [0, 25], 0.18, ALL_VIEWS,
-              "keep reaching straight up at contact",
-              "reach UP — get the racquet vertical, not swinging out"),
-            m("racquet_height", [3.0, 4.0], 0.18, ALL_VIEWS,
-              "stretch taller — get the racquet tip up at contact",
-              "settle the contact a touch — you're overreaching"),
+            m("racquet_angle", [0, 40], 0.15, ALL_VIEWS,
+              "racket up high", "racket head up", 30),
+            m("racquet_height", [2.6, 3.9], 0.15, ALL_VIEWS,
+              "stretch up", "don't overreach", 0.6),
         ],
     },
 }
@@ -347,9 +296,8 @@ def build(stroke, phases):
                 m("toss_height", bands["toss_height"], 0.25, ALL_VIEWS,
                   "toss the ball higher — reach up on the release",
                   "toss slightly lower and in front"),
-                # Left/right wrist separation collapses in side projection.
                 m("wrist_divergence", bands["wrist_divergence"], 0.15,
-                  ["front", "diagonal_left", "diagonal_right"],
+                  ALL_VIEWS,
                   "separate the tossing arm from the racket arm earlier",
                   "keep the toss synchronized with the trophy position"),
             ]

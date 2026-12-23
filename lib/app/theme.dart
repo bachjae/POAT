@@ -100,11 +100,15 @@ abstract final class RcType {
   );
 }
 
-/// 4dp grid; screen padding 20dp; 2dp corner radius everywhere — court
-/// lines are not rounded and neither is this app.
+/// 4dp grid; screen padding 20dp; one corner radius for cards, tiles,
+/// buttons and chips.
 abstract final class RcDims {
   static const screenPadding = 20.0;
-  static const radius = 2.0;
+  static const radius = 16.0;
+  static const corners = BorderRadius.all(Radius.circular(radius));
+
+  /// Panels that sit on the bottom edge of the camera picture.
+  static const panelCorners = BorderRadius.vertical(top: Radius.circular(28));
   static const hairline = 1.0;
 }
 
