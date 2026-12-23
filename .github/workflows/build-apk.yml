@@ -23,7 +23,9 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.x'
+          # Matches docs/DEV_SETUP.md. Newer releases need newer Gradle, AGP and
+          # Kotlin than android/ uses, so raise them together.
+          flutter-version: '3.44.2'
           channel: 'stable'
 
       - name: Get dependencies

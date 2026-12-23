@@ -263,14 +263,17 @@ class _Dot extends StatefulWidget {
 }
 
 class _DotState extends State<_Dot> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  );
+  late final AnimationController _c;
 
   @override
   void initState() {
     super.initState();
+    // Created here, not on first use: a dot that never pulsed would otherwise
+    // build its controller inside dispose() and throw.
+    _c = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
     if (widget.pulsing) _c.repeat(reverse: true);
   }
 
